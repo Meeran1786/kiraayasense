@@ -151,6 +151,54 @@ arrives as a phone/desktop notification. A second cron job at 13:30 UTC
 out on your point today" to anyone with push on who hasn't opened the app
 that day. By hand: `bash /home/kiraaya/app/deploy/daily-reminder.sh`.
 
+## Social auto-posting (optional)
+
+Every day at 6 PM IST the site posts once, by itself, to KiraayaSense's own
+social accounts: a newly approved review (with a 1080×1080 picture from
+`/social-card/...`), a tip from the guides, or an invitation to review.
+Everything comes from live site data. A review is never posted twice, and
+there is at most one post a day. Each network is used only once its keys
+are in `.env`; until then the job does nothing.
+
+Setup takes about 10 minutes per network. You only do it once.
+
+**Facebook Page and Instagram** (one token covers both)
+1. Create a Facebook Page "KiraayaSense". For Instagram, switch the Instagram
+   account to a Business account and link it to that Page.
+2. On developers.facebook.com, create an app (type Business). Add yourself as
+   an admin. It can stay in Development mode, because it only posts to your own Page.
+3. Open Graph API Explorer, pick the app, and add these permissions:
+   `pages_manage_posts`, `pages_read_engagement`, `pages_show_list`,
+   `instagram_basic`, `instagram_content_publish`. Click Generate Access Token.
+4. Exchange it for a long-lived token (Access Token Debugger, then Extend). Then
+   call `GET /me/accounts`: the Page's `access_token` there does not expire.
+5. Find the Instagram id with `GET /<page id>?fields=instagram_business_account`.
+6. Add these lines to `.env`:
+   `FB_PAGE_ID="…"`, `FB_PAGE_TOKEN="…"`, `IG_USER_ID="…"`
+
+**X (Twitter)**
+1. On developer.x.com, sign up for the Free plan with the KiraayaSense X account.
+2. In the app, under User authentication settings, set the permissions to
+   Read and write.
+3. Under Keys and tokens, copy the API Key and Secret. Then generate the Access
+   Token and Secret, after the Read and write change.
+4. Add these lines to `.env`:
+   `X_API_KEY="…"`, `X_API_SECRET="…"`, `X_ACCESS_TOKEN="…"`, `X_ACCESS_SECRET="…"`
+
+**Telegram channel**
+1. In Telegram, message @BotFather, send `/newbot`, and copy the token.
+2. Create a public channel (e.g. @kiraayasense) and add the bot as an admin.
+3. Add these lines to `.env`: `TELEGRAM_BOT_TOKEN="…"`, `TELEGRAM_CHANNEL="@kiraayasense"`
+
+After editing `.env`, reload the site with `pm2 reload kiraayasense --update-env`, then check:
+
+    bash ~/app/deploy/social-post.sh dry   # shows today's post and which networks are set up
+    bash ~/app/deploy/social-post.sh       # posts now (once a day at most)
+    tail ~/social.log                      # what the daily job did
+
+LinkedIn company pages are not supported. LinkedIn only lets approved
+partner apps post to a page. Reddit and Quora don't allow automated promotion.
+
 ## Backups
 
 - `deploy/backup.sh` runs nightly at 03:30 IST: a `pg_dump` plus the uploaded
