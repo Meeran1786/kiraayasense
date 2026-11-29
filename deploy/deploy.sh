@@ -32,7 +32,9 @@ grep -q '^CRON_SECRET=' .env || echo "CRON_SECRET=\"$(openssl rand -hex 24)\"" >
 ALERTS_CRON="30 3 * * * bash /home/kiraaya/app/deploy/daily-alerts.sh >> /home/kiraaya/alerts.log 2>&1"
 # 13:30 UTC = 7:00 PM IST: the "you're missing out on your point today" push.
 REMINDER_CRON="30 13 * * * bash /home/kiraaya/app/deploy/daily-reminder.sh >> /home/kiraaya/alerts.log 2>&1"
-( crontab -l 2>/dev/null | grep -v -e deploy/daily-alerts.sh -e deploy/daily-reminder.sh || true; echo "$ALERTS_CRON"; echo "$REMINDER_CRON" ) | crontab -
+# 12:30 UTC = 6:00 PM IST: the daily post to our own social accounts (does nothing until their keys are in .env).
+SOCIAL_CRON="30 12 * * * bash /home/kiraaya/app/deploy/social-post.sh >> /home/kiraaya/social.log 2>&1"
+( crontab -l 2>/dev/null | grep -v -e deploy/daily-alerts.sh -e deploy/daily-reminder.sh -e deploy/social-post.sh || true; echo "$ALERTS_CRON"; echo "$REMINDER_CRON"; echo "$SOCIAL_CRON" ) | crontab -
 # Web push needs a VAPID key pair; create one once. Never change it after
 # that, or every device that turned notifications on would have to again.
 if ! grep -q '^VAPID_PRIVATE_KEY=' .env; then
