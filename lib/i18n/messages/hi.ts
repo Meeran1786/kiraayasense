@@ -229,6 +229,16 @@ const hi: Partial<Messages> = {
   "push.turnOn": "चालू करें",
   "push.notNow": "अभी नहीं",
   "push.denied": "सूचनाएँ बंद हैं। ब्राउज़र की साइट सेटिंग में इन्हें अनुमति दें।",
+  "prop.reviewsSplit": "{verified} सत्यापित, {unverified} असत्यापित",
+  "prop.howWeCount": "हम रिव्यू कैसे गिनते हैं",
+  "prop.detailRatings": "रिव्यू देने वालों की रेटिंग",
+  "prop.filterAll": "सभी {n}",
+  "prop.filterVerified": "सत्यापित {n}",
+  "prop.filterUnverified": "असत्यापित {n}",
+  "review.verified": "सत्यापित",
+  "review.unverified": "असत्यापित",
+  "rel.unknown": "रिव्यूअर",
+  "footer.howWeCount": "हम रिव्यू कैसे गिनते हैं",
 };
 
 export default hi;

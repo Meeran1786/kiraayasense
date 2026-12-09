@@ -58,22 +58,57 @@ export function ReviewList({
                     <span className="text-[var(--ks-text-faint)]"> · </span>
                   </>
                 )}
-                {t(`rel.${review.relationship}`)}
+                {review.relationship ? t(`rel.${review.relationship}`) : t("rel.unknown")}
               </p>
               <p className="text-xs text-[var(--ks-text-faint)]">
                 {review.earlierVisits.length > 0 ? `${t("review.latestVisit")} · ` : ""}
                 {timeAgo(t, review.createdAt)}
               </p>
             </div>
-            {review.proofVerified && (
-              <span className="flex items-center gap-1 text-[11px] font-medium" style={{ color: "oklch(70% 0.15 150)" }}>
+            {review.proofVerified ? (
+              <span
+                className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                style={{ color: "var(--ks-success)", background: "color-mix(in oklch, var(--ks-success) 14%, transparent)" }}
+                title={t("review.verifiedHint")}
+              >
                 <ShieldCheck size={12} />
-                {t("review.proofVerified")}
+                {t("review.verified")}
+              </span>
+            ) : (
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-[var(--ks-text-muted)]"
+                style={{ background: "var(--ks-bg-elevated-2)" }}
+                title={t("review.unverifiedHint")}
+              >
+                {t("review.unverified")}
               </span>
             )}
           </div>
 
+          {review.overall !== null && (
+            <div className="mt-2 flex items-center gap-0.5" aria-label={`${review.overall} / 5`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  size={14}
+                  strokeWidth={1.5}
+                  style={{ color: brand.coral, fill: n <= Math.round(review.overall!) ? brand.coral : "none" }}
+                />
+              ))}
+            </div>
+          )}
+
           <ReviewText reviewId={review.id} reasons={review.reasons} canTranslate={canTranslate} />
+
+          {review.ratings.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-1.5">
+              {review.ratings.map((r) => (
+                <li key={r.label} className="rounded-md px-2 py-0.5 text-[11px] text-[var(--ks-text-muted)]" style={{ background: "var(--ks-bg-elevated-2)" }}>
+                  {r.label} {r.value}★
+                </li>
+              ))}
+            </ul>
+          )}
 
           {review.facts.length > 0 && (
             <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { RELATIONSHIP_LABELS, type RelationshipKey } from "@/lib/relationships";
 import { PROOF_TYPE_LABELS, type ProofType } from "@/lib/reviewValidation";
 import { ModerationActions } from "./ModerationActions";
+import { ProofCheckActions } from "./ProofCheckActions";
 
 // Oldest first: the PRD's target is a decision within 48 hours of submission.
 export default async function AdminReviewQueuePage() {
@@ -21,8 +22,59 @@ export default async function AdminReviewQueuePage() {
     },
   });
 
+  // Proof added later to reviews that are already published.
+  const proofChecks = await prisma.review.findMany({
+    where: { status: "APPROVED", proofs: { some: { status: "PENDING" } } },
+    orderBy: { updatedAt: "asc" },
+    take: 50,
+    include: {
+      property: true,
+      user: true,
+      proofs: { where: { status: "PENDING" } },
+    },
+  });
+
   return (
     <div>
+      {proofChecks.length > 0 && (
+        <section className="mb-10">
+          <h1 className="text-xl font-bold text-[var(--ks-text)]">Proof added to published reviews</h1>
+          <p className="mt-1 text-sm text-[var(--ks-text-muted)]">
+            The reviewer added a bill, receipt or payment proof after their review went live. Approving one makes the review Verified:
+            it counts fully in the score and its 3 points become 10.
+          </p>
+          <div className="mt-4 flex flex-col gap-4">
+            {proofChecks.map((review) => (
+              <article
+                key={review.id}
+                className="rounded-xl border p-5"
+                style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
+              >
+                <Link href={`/property/${review.propertyId}`} className="text-sm font-semibold text-[var(--ks-text)] hover:underline">
+                  {review.property.name}
+                </Link>
+                <p className="text-xs text-[var(--ks-text-faint)]">
+                  {review.user.displayName} ({review.user.primaryEmail})
+                </p>
+                {review.comment && (
+                  <p className="mt-2 text-sm text-[var(--ks-text-muted)]">
+                    {review.overallStars && <span className="font-semibold text-[var(--ks-text)]">{review.overallStars}★ </span>}
+                    {review.comment}
+                  </p>
+                )}
+                <ProofCheckActions
+                  reviewId={review.id}
+                  proofs={review.proofs.map((p) => ({
+                    id: p.id,
+                    label: PROOF_TYPE_LABELS[p.proofType as ProofType],
+                    href: `/api/admin/files?key=${encodeURIComponent(p.storageKey)}`,
+                  }))}
+                />
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <h1 className="text-xl font-bold text-[var(--ks-text)]">Reviews awaiting moderation</h1>
       <p className="mt-1 text-sm text-[var(--ks-text-muted)]">
         Read each review in full before deciding. Approving publishes it; a proof you tick earns the review a
@@ -37,7 +89,7 @@ export default async function AdminReviewQueuePage() {
 
       <div className="mt-6 flex flex-col gap-6">
         {reviews.map((review) => {
-          const labels = new Map(review.questionSet.questions.map((q) => [q.key, q.label]));
+          const labels = new Map((review.questionSet?.questions ?? []).map((q) => [q.key, q.label]));
           const sortedAnswers = [...review.answers].sort((a, b) => a.question.sortOrder - b.question.sortOrder);
           const waitingHours = Math.floor((Date.now() - review.createdAt.getTime()) / 3_600_000);
           return (
@@ -53,7 +105,7 @@ export default async function AdminReviewQueuePage() {
                   </Link>
                   <p className="text-xs text-[var(--ks-text-muted)]">
                     {review.property.category.parent?.name} › {review.property.category.name} ·{" "}
-                    {RELATIONSHIP_LABELS[review.relationship as RelationshipKey]}
+                    {review.relationship ? RELATIONSHIP_LABELS[review.relationship as RelationshipKey] : "Relationship not given"}
                   </p>
                 </div>
                 <p className="text-xs text-[var(--ks-text-faint)]">
@@ -80,12 +132,18 @@ export default async function AdminReviewQueuePage() {
               </dl>
 
               <ul className="mt-4 flex flex-col gap-1.5 text-sm">
+                {review.comment && (
+                  <li className="text-[var(--ks-text)]">
+                    {review.overallStars && <span className="font-semibold">{review.overallStars}★ </span>}
+                    <span className="whitespace-pre-line">{review.comment}</span>
+                  </li>
+                )}
                 {review.reasons.map((r) => (
                   <li key={r.id} className="text-[var(--ks-text-muted)]">
                     <span className="font-semibold" style={{ color: r.type === "PRO" ? "oklch(70% 0.15 150)" : "oklch(70% 0.17 25)" }}>
                       {r.type === "PRO" ? "Pro" : "Con"}
                     </span>{" "}
-                    <span className="text-[var(--ks-text-faint)]">{labels.get(r.questionKey) ?? r.questionKey}:</span> {r.text}
+                    <span className="text-[var(--ks-text-faint)]">{(r.questionKey && labels.get(r.questionKey)) ?? r.questionKey ?? (r.type === "PRO" ? "Does well" : "To fix")}:</span> {r.text}
                   </li>
                 ))}
               </ul>

@@ -23,11 +23,13 @@ export async function uniqueHandle(source: string): Promise<string> {
 export interface ProfileReview {
   id: string;
   status: ReviewStatus;
-  relationship: RelationshipKey;
+  relationship: RelationshipKey | null;
   isAnonymous: boolean;
   createdAt: Date;
   overall: number | null;
   firstReason: string | null;
+  /** Proof added and waiting for a moderator. */
+  proofPending: boolean;
   business: { id: string; name: string; locality: string; category: string };
   proofVerified: boolean;
   /** Earned reward points (verified review). Shown as a disclosure label. */
@@ -80,11 +82,12 @@ async function loadProfile(where: { id: string } | { handle: string }, ownView: 
     return {
       id: r.id,
       status: r.status,
-      relationship: r.relationship as RelationshipKey,
+      relationship: (r.relationship as RelationshipKey | null) ?? null,
       isAnonymous: r.isAnonymous,
       createdAt: r.createdAt,
-      overall: stars.length ? Math.round((stars.reduce((a, b) => a + b, 0) / stars.length) * 10) / 10 : null,
-      firstReason: r.reasons[0]?.text ?? null,
+      overall: r.overallStars ?? (stars.length ? Math.round((stars.reduce((a, b) => a + b, 0) / stars.length) * 10) / 10 : null),
+      firstReason: r.comment ?? r.reasons[0]?.text ?? null,
+      proofPending: r.proofs.some((p) => p.status === "PENDING"),
       business: {
         id: r.property.id,
         name: r.property.name,

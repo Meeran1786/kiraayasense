@@ -30,7 +30,7 @@ export default async function AdminRepliesPage() {
 
       <div className="mt-6 flex flex-col gap-4">
         {replies.map((reply) => {
-          const labels = new Map(reply.review.questionSet.questions.map((q) => [q.key, q.label]));
+          const labels = new Map((reply.review.questionSet?.questions ?? []).map((q) => [q.key, q.label]));
           return (
             <article key={reply.id} className="rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -43,10 +43,16 @@ export default async function AdminRepliesPage() {
               </div>
               <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--ks-text-faint)]">The review</p>
               <ul className="mt-1 flex flex-col gap-1 text-sm">
+                {reply.review.comment && (
+                  <li className="text-[var(--ks-text)]">
+                    {reply.review.overallStars && <span className="font-semibold">{reply.review.overallStars}★ </span>}
+                    <span className="whitespace-pre-line">{reply.review.comment}</span>
+                  </li>
+                )}
                 {reply.review.reasons.map((r) => (
                   <li key={r.id} className="text-[var(--ks-text-muted)]">
                     <span className="font-semibold">{r.type === "PRO" ? "Pro" : "Con"}</span>{" "}
-                    <span className="text-[var(--ks-text-faint)]">{labels.get(r.questionKey) ?? r.questionKey}:</span> {r.text}
+                    <span className="text-[var(--ks-text-faint)]">{(r.questionKey && labels.get(r.questionKey)) ?? r.questionKey ?? (r.type === "PRO" ? "Does well" : "To fix")}:</span> {r.text}
                   </li>
                 ))}
               </ul>

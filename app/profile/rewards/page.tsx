@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getServerSession } from "next-auth";
-import { ArrowLeft, CalendarCheck, Camera, Clock, Coins, Gift, Repeat, ShieldCheck, ThumbsUp, Wallet } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Camera, Clock, Coins, Gift, ListChecks, Repeat, ShieldCheck, ThumbsUp, Wallet } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import {
   HOLD_DAYS,
@@ -29,6 +29,8 @@ export const dynamic = "force-dynamic";
 
 const KIND_LABELS = {
   VERIFIED_REVIEW: "Verified review",
+  UNVERIFIED_REVIEW: "Review without proof",
+  REVIEW_DETAILS: "Review details",
   PHOTO: "Photo bonus",
   HELPFUL_VOTE: "Marked helpful",
   SIGNUP: "Welcome bonus for joining",
@@ -142,6 +144,9 @@ export default async function RewardsPage() {
             <Nudge icon={<ShieldCheck size={16} />} points={POINTS.VERIFIED_REVIEW} title="Write a review with proof">
               Attach a bill, rent receipt or UPI payment so it gets verified.
             </Nudge>
+            <Nudge icon={<ListChecks size={16} />} points={POINTS.REVIEW_DETAILS} title="Add quick details">
+              After posting, tap a few extra stars (like Safety or Hygiene). Takes 20 seconds.
+            </Nudge>
             <Nudge icon={<Camera size={16} />} points={POINTS.PHOTO} title="Add a photo">
               Photos of the room, food or building earn {POINTS.PHOTO} more on a verified review.
             </Nudge>
@@ -220,7 +225,11 @@ export default async function RewardsPage() {
               {POINTS_PER_PAYOUT.toLocaleString("en-IN")} points are worth ₹{PAYOUT_RUPEES} (₹{(PAYOUT_RUPEES / POINTS_PER_PAYOUT).toFixed(2)} a point).
               Points count toward a payout once they finish the {HOLD_DAYS}-day hold.
             </li>
-            <li>{POINTS.VERIFIED_REVIEW} points for each review approved with proof, and {POINTS.PHOTO} more if it has a photo.</li>
+            <li>
+              {POINTS.VERIFIED_REVIEW} points for each review approved with proof, and {POINTS.PHOTO} more if it has a photo. A review
+              without proof earns {POINTS.UNVERIFIED_REVIEW}; add proof later and it becomes {POINTS.VERIFIED_REVIEW}.
+            </li>
+            <li>{POINTS.REVIEW_DETAILS} more points when you add the optional quick details to your review.</li>
             <li>
               {POINTS.HELPFUL_VOTE} point each time someone marks your verified review helpful, up to {MAX_HELPFUL_POINTS_PER_REVIEW} per review.
             </li>

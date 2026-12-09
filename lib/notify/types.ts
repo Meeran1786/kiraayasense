@@ -28,6 +28,14 @@ export const ALERT_TYPES = {
     push: true,
     pushOnly: true,
   },
+  ADD_PROOF_REMINDER: {
+    audience: "user",
+    label: "One reminder to add proof to a review without it",
+    email: false,
+    whatsapp: false,
+    push: true,
+    pushOnly: true,
+  },
   // Business owners
   OWNER_NEW_REVIEW: { audience: "owner", label: "New review on a business I manage", email: true, whatsapp: true, push: true },
   CLAIM_DECIDED: { audience: "owner", label: "My ownership claim is decided", email: true, whatsapp: true, push: true },

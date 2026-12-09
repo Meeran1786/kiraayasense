@@ -24,6 +24,10 @@ export default function TermsPage() {
         <li>Review only places and businesses you have actually used, lived in, worked at or studied at.</li>
         <li>Be honest and specific. Describe your own experience.</li>
         <li>
+          Adding proof (a bill, receipt or payment screenshot) is optional. Reviews with checked proof are marked Verified and
+          count more toward a business&apos;s score. See <Link href="/how-we-count-reviews">how we count reviews</Link>.
+        </li>
+        <li>
           Don&apos;t review your own business or a competitor&apos;s, and don&apos;t post reviews in exchange for money,
           discounts or other favours.
         </li>

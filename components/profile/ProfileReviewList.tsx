@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Coins, EyeOff, ShieldCheck, Star, ThumbsUp } from "lucide-react";
 import type { ProfileReview } from "@/lib/db/users";
 import { RELATIONSHIP_BADGES } from "@/lib/relationships";
+import { AddProofButton } from "@/components/review/AddProofButton";
 
 const STATUS_LABELS: Record<ProfileReview["status"], string> = {
   PENDING_REVIEW: "Awaiting moderation",
@@ -34,7 +35,8 @@ export function ProfileReviewList({ reviews, showStatus = false }: { reviews: Pr
                 {r.business.name}
               </Link>
               <p className="text-xs text-[var(--ks-text-faint)]">
-                {r.business.category} · {r.business.locality} · {RELATIONSHIP_BADGES[r.relationship]}
+                {r.business.category} · {r.business.locality}
+                {r.relationship ? ` · ${RELATIONSHIP_BADGES[r.relationship]}` : ""}
               </p>
             </div>
             {r.overall !== null && (
@@ -58,6 +60,7 @@ export function ProfileReviewList({ reviews, showStatus = false }: { reviews: Pr
                 <ShieldCheck size={11} /> Proof verified
               </span>
             )}
+            {showStatus && r.proofPending && !r.proofVerified && <span className="font-medium">Proof waiting for a check</span>}
             {r.helpfulCount > 0 && (
               <span className="flex items-center gap-1">
                 <ThumbsUp size={11} /> {r.helpfulCount} found helpful
@@ -69,6 +72,9 @@ export function ProfileReviewList({ reviews, showStatus = false }: { reviews: Pr
               </span>
             )}
           </div>
+          {showStatus && !r.proofVerified && !r.proofPending && (r.status === "APPROVED" || r.status === "PENDING_REVIEW") && (
+            <AddProofButton reviewId={r.id} businessName={r.business.name} published={r.status === "APPROVED"} />
+          )}
         </article>
       ))}
     </div>

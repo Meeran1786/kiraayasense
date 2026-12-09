@@ -118,6 +118,7 @@ export async function staticUrls(): Promise<SitemapUrl[]> {
     { path: "/tutorials" },
     { path: "/privacy" },
     { path: "/terms" },
+    { path: "/how-we-count-reviews" },
     ...profiles.map((p) => ({ path: `/u/${p.handle}`, lastModified: p.updatedAt })),
   ];
 }

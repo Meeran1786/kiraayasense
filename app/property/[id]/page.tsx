@@ -82,16 +82,28 @@ function structuredData(p: NonNullable<Awaited<ReturnType<typeof getPropertyById
             datePublished: r.postedAt,
             author: { "@type": "Person", name: r.reviewer?.name ?? "KiraayaSense reviewer" },
             ...(r.overall !== null ? { reviewRating: { "@type": "Rating", ratingValue: r.overall.toFixed(1), bestRating: 5, worstRating: 1 } } : {}),
-            reviewBody: r.reasons.map((x) => `${x.label}: ${x.text}`).join(" ").slice(0, 1000),
+            reviewBody: r.reasons.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(" ").slice(0, 1000),
           })),
         }
       : {}),
   };
 }
 
-export default async function PropertyDetailPage({ params }: { params: { id: string } }) {
+type ReviewFilter = "all" | "verified" | "unverified";
+
+export default async function PropertyDetailPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { reviews?: string };
+}) {
   const property = await loadProperty(params.id);
   if (!property) notFound();
+  const filter: ReviewFilter = searchParams.reviews === "verified" || searchParams.reviews === "unverified" ? searchParams.reviews : "all";
+  const shownReviews =
+    filter === "all" ? property.reviews : property.reviews.filter((r) => r.proofVerified === (filter === "verified"));
+  const filterHref = (f: ReviewFilter) => `/property/${property.id}${f === "all" ? "" : `?reviews=${f}`}#reviews`;
   const session = await getServerSession(authOptions);
   const votedByViewer = session?.user?.id
     ? (
@@ -167,20 +179,60 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
             <hr className="my-6 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
 
             <section>
-              <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">
-                {t("prop.ratings")}{" "}
-                <span className="font-normal text-[var(--ks-text-faint)]">
-                  ({t.n("count.review", property.approvedReviewCount)}, {t("prop.withProof", { n: property.verifiedProofCount })})
-                </span>
-              </h2>
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <p className="text-sm text-[var(--ks-text)]">
+                  <span className="font-semibold">
+                    {property.approvedReviewCount > 0 ? `${property.overallRating.toFixed(1)} ★ · ` : ""}
+                    {t.n("count.review", property.approvedReviewCount)}
+                  </span>
+                  {property.approvedReviewCount > 0 && (
+                    <span className="text-[var(--ks-text-muted)]">
+                      {" "}
+                      ({t("prop.reviewsSplit", { verified: property.verifiedProofCount, unverified: property.unverifiedCount })})
+                    </span>
+                  )}
+                </p>
+                <Link href="/how-we-count-reviews" className="text-xs font-medium text-[var(--ks-coral)] hover:underline">
+                  {t("prop.howWeCount")}
+                </Link>
+              </div>
+              {property.metrics.length > 0 && (
+                <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">{t("prop.detailRatings")}</h2>
+              )}
               <CategoryBreakdown metrics={property.metrics} />
             </section>
 
             <hr className="my-6 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
 
-            <section>
+            <section id="reviews" className="scroll-mt-20">
               <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">{t("prop.reviews")}</h2>
-              <ReviewList reviews={property.reviews} votedByViewer={votedByViewer} />
+              {property.verifiedProofCount > 0 && property.unverifiedCount > 0 && (
+                <nav className="mb-4 flex flex-wrap gap-2" aria-label={t("prop.reviews")}>
+                  {(
+                    [
+                      ["all", t("prop.filterAll", { n: property.approvedReviewCount })],
+                      ["verified", t("prop.filterVerified", { n: property.verifiedProofCount })],
+                      ["unverified", t("prop.filterUnverified", { n: property.unverifiedCount })],
+                    ] as [ReviewFilter, string][]
+                  ).map(([f, label]) => (
+                    <Link
+                      key={f}
+                      href={filterHref(f)}
+                      scroll={false}
+                      aria-current={filter === f ? "page" : undefined}
+                      className="flex min-h-[36px] items-center rounded-full border px-3.5 text-xs font-semibold"
+                      style={
+                        filter === f
+                          ? { background: brand.white, color: "var(--ks-bg)", borderColor: brand.white }
+                          : { borderColor: "var(--ks-border-strong)", color: "var(--ks-text-muted)" }
+                      }
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+              )}
+              <ReviewList reviews={shownReviews} votedByViewer={votedByViewer} />
             </section>
           </div>
 
