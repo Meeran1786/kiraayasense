@@ -48,7 +48,11 @@ fi
 
 echo "==> Building"
 rm -rf .next-build
-NEXT_BUILD_DIR=.next-build npm run build
+# The droplet's default Node heap (~490 MB) ran out during "checking validity
+# of types" (Dec 2026). CI already type-checks and builds every commit, so the
+# deploy build skips that step (SKIP_BUILD_CHECKS) and may use more heap; the
+# 2 GB swap from bootstrap.sh covers the peak.
+NEXT_BUILD_DIR=.next-build SKIP_BUILD_CHECKS=1 NODE_OPTIONS="--max-old-space-size=1536" npm run build
 
 echo "==> Swapping in the new build"
 # Keep the previous build's JS/CSS too: pages already open in a browser still
