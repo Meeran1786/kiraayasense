@@ -14,6 +14,13 @@ echo "==> Fetching $BRANCH"
 git fetch --quiet origin "$BRANCH"
 # Uploads and .env are gitignored, so a hard reset never touches them.
 git reset --hard "origin/$BRANCH"
+# Bash keeps reading the copy of this script it started with, so a change to
+# deploy.sh in this very commit would otherwise only take effect next deploy
+# (Dec 2026: the memory fix in PR #39 didn't apply to its own deploy).
+# Start again from the updated file, once.
+if [ -z "${KS_DEPLOY_REEXEC:-}" ]; then
+  KS_DEPLOY_REEXEC=1 exec bash deploy/deploy.sh "$BRANCH"
+fi
 
 echo "==> Installing dependencies"
 npm ci --no-audit --no-fund
