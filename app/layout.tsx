@@ -9,6 +9,7 @@ import { Header } from "@/components/layout/Header";
 import { ServiceWorker } from "@/components/layout/ServiceWorker";
 import { AskAssistant } from "@/components/assistant/AskAssistant";
 import { DailyPoint } from "@/components/rewards/DailyPoint";
+import { CompareTray } from "@/components/compare/CompareTray";
 import { ReferralCapture } from "@/components/rewards/ReferralCapture";
 import { assistantEnabled } from "@/lib/assistant/config";
 import { getCategoryTree } from "@/lib/db/categories";
@@ -71,6 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {children}
               {assistantEnabled() && <AskAssistant />}
               <DailyPoint />
+              <CompareTray />
               </ModeProvider>
             </AuthProvider>
           </I18nProvider>

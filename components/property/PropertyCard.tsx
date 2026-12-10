@@ -3,6 +3,7 @@ import { MapPin } from "lucide-react";
 import { PropertyThumb } from "./PropertyThumb";
 import { RatingBadge } from "./RatingBadge";
 import { VerifiedBadge } from "./VerifiedBadge";
+import { CompareToggle } from "@/components/compare/CompareToggle";
 import type { DbProperty } from "@/lib/db/properties";
 import { getT } from "@/lib/i18n/server";
 
@@ -32,9 +33,14 @@ export function PropertyCard({ property, startReview = false }: { property: DbPr
           {property.locality}, {property.district}
         </p>
 
-        <div className="mt-auto flex items-center justify-between pt-2 text-xs" style={{ color: "var(--ks-text-faint)" }}>
-          <span>{t.n("count.review", property.approvedReviewCount)}</span>
-          {property.verifiedProofCount > 0 && <VerifiedBadge count={property.verifiedProofCount} />}
+        <div className="mt-auto flex flex-col gap-2 pt-2 text-xs" style={{ color: "var(--ks-text-faint)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="whitespace-nowrap">{t.n("count.review", property.approvedReviewCount)}</span>
+            {property.verifiedProofCount > 0 && <VerifiedBadge count={property.verifiedProofCount} />}
+          </div>
+          <div className="flex justify-end border-t pt-2" style={{ borderColor: "var(--ks-border-soft)" }}>
+            <CompareToggle item={{ id: property.id, name: property.name, group: property.parentCategoryName ?? property.categoryName }} />
+          </div>
         </div>
       </div>
     </Link>

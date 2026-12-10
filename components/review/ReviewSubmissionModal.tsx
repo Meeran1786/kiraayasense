@@ -11,6 +11,8 @@ import {
 } from "@/lib/reviewValidation";
 import { RELATIONSHIP_LABELS, type RelationshipKey } from "@/lib/relationships";
 import { uploadFile } from "@/lib/uploadClient";
+import { clearDraft, loadDraft, loadDraftProofs, saveDraft, saveDraftProofs, type DraftProof } from "@/lib/reviewDraft";
+import { useT } from "@/lib/i18n/client";
 import { brand, brandGradient } from "@/lib/brand";
 
 /**
@@ -28,6 +30,9 @@ interface ReviewSubmissionModalProps {
   relationships: RelationshipKey[];
   isHousing: boolean;
   isOpen: boolean;
+  /** Signed-out visitors can fill the form in; "Post" then saves it and asks for sign-in. */
+  signedIn: boolean;
+  onNeedSignIn: () => void;
   onClose: () => void;
   onSubmitted: (reviewId: string) => void;
 }
@@ -44,9 +49,12 @@ export function ReviewSubmissionModal({
   relationships,
   isHousing,
   isOpen,
+  signedIn,
+  onNeedSignIn,
   onClose,
   onSubmitted,
 }: ReviewSubmissionModalProps) {
+  const t = useT();
   const [stage, setStage] = useState<"short" | "details">("short");
   const [overall, setOverall] = useState(0);
   const [comment, setComment] = useState("");
@@ -55,6 +63,30 @@ export function ReviewSubmissionModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [queued, setQueued] = useState<DraftProof[]>([]);
+  const [restoredProofs, setRestoredProofs] = useState<DraftProof[] | undefined>(undefined);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const loaded = useRef(false);
+
+  // Bring back a draft saved on this device (e.g. before the Google sign-in trip).
+  useEffect(() => {
+    if (!isOpen || loaded.current) return;
+    loaded.current = true;
+    const d = loadDraft(propertyId);
+    if (d) {
+      setOverall(d.overall);
+      setComment(d.comment);
+      setIsAnonymous(d.isAnonymous);
+      setRestoredDraft(true);
+    }
+    void loadDraftProofs(propertyId).then((p) => p.length && setRestoredProofs(p));
+  }, [isOpen, propertyId]);
+
+  // Keep the draft as they type, so a closed tab or a lost connection costs nothing.
+  useEffect(() => {
+    if (!loaded.current || stage !== "short") return;
+    saveDraft(propertyId, { overall, comment, isAnonymous });
+  }, [overall, comment, isAnonymous, propertyId, stage]);
 
   if (!isOpen) return null;
 
@@ -63,6 +95,13 @@ export function ReviewSubmissionModal({
 
   const post = async () => {
     if (!ready || busy) return;
+    if (!signedIn) {
+      // Save everything on the device, then sign in; the form reopens with it.
+      saveDraft(propertyId, { overall, comment, isAnonymous });
+      await saveDraftProofs(propertyId, queued).catch(() => undefined);
+      onNeedSignIn();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -74,6 +113,7 @@ export function ReviewSubmissionModal({
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error?.message ?? "Could not post your review");
       setReviewId(body.id);
+      clearDraft(propertyId);
       setStage("details");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -95,6 +135,11 @@ export function ReviewSubmissionModal({
           <>
             <Header label="Write a review" title={propertyName} onClose={onClose} />
             <div className="flex-1 overflow-y-auto px-5 pb-4">
+              {restoredDraft && (
+                <p className="mb-3 rounded-lg px-3 py-2 text-xs font-medium" style={{ background: "var(--ks-bg-elevated-2)", color: "var(--ks-text-muted)" }}>
+                  {t("draft.restored")}
+                </p>
+              )}
               <section
                 className="flex flex-col items-center gap-1 rounded-2xl border px-3 py-4"
                 style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
@@ -142,12 +187,18 @@ export function ReviewSubmissionModal({
                     Makes it Verified
                   </span>
                 </div>
-                <ProofPicker defaultProofType={isHousing ? "UPI_TRANSACTION" : "INVOICE_RECEIPT"} onChange={setProofs} />
+                <ProofPicker
+                  defaultProofType={isHousing ? "UPI_TRANSACTION" : "INVOICE_RECEIPT"}
+                  onChange={setProofs}
+                  canUpload={signedIn}
+                  initialFiles={restoredProofs}
+                  onQueuedChange={setQueued}
+                />
               </section>
 
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <PointsTile active={proofs.length > 0} tone="success" points={POINTS_VERIFIED} label="With proof (Verified)" />
-                <PointsTile active={proofs.length === 0} tone="muted" points={POINTS_UNVERIFIED} label="Without proof" />
+                <PointsTile active={proofs.length + queued.length > 0} tone="success" points={POINTS_VERIFIED} label="With proof (Verified)" />
+                <PointsTile active={proofs.length + queued.length === 0} tone="muted" points={POINTS_UNVERIFIED} label="Without proof" />
               </div>
 
               <label className="mt-4 flex min-h-[44px] items-start gap-2.5 text-sm text-[var(--ks-text-muted)]">
@@ -173,14 +224,16 @@ export function ReviewSubmissionModal({
                 style={{ background: brandGradient }}
               >
                 {busy && <Loader2 size={16} className="animate-spin" />}
-                {busy ? "Posting…" : "Post review"}
+                {busy ? "Posting…" : signedIn ? "Post review" : t("draft.signInToPost")}
               </button>
               <p className="mt-2 text-center text-xs text-[var(--ks-text-faint)]">
                 {overall === 0
                   ? "Tap a star to start."
                   : trimmed < MIN_COMMENT_LENGTH
                     ? `Write ${MIN_COMMENT_LENGTH - trimmed} more character${MIN_COMMENT_LENGTH - trimmed === 1 ? "" : "s"}.`
-                    : "Reviews go live after a quick check by our team."}
+                    : signedIn
+                      ? "Reviews go live after a quick check by our team."
+                      : t("draft.savedHint")}
               </p>
             </Footer>
           </>

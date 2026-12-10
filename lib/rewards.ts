@@ -29,6 +29,7 @@ export const POINTS = {
   SIGNUP: 50,
   REFERRAL: 5,
   DAILY_OPEN: 1,
+  PIONEER: 10,
 } as const;
 /** Points a reviewer gains by getting an unverified review verified (3 → 10). */
 export const PROOF_UPGRADE_POINTS = POINTS.VERIFIED_REVIEW - POINTS.UNVERIFIED_REVIEW;
@@ -233,6 +234,13 @@ export async function awardApprovedReview(tx: Tx, reviewId: string, now = new Da
   }
   if (review.detailsAddedAt) {
     if (await give(tx, review.userId, review.id, "REVIEW_DETAILS", `REVIEW_DETAILS:${review.id}`, now)) total += POINTS.REVIEW_DETAILS;
+  }
+  // Pioneer bonus: the first approved review a business ever gets, verified
+  // or not. The dedupe key allows one per business, and the count keeps
+  // businesses that were already reviewed before this bonus existed out.
+  if (!has("PIONEER")) {
+    const others = await tx.review.count({ where: { propertyId: review.propertyId, status: "APPROVED", id: { not: review.id } } });
+    if (others === 0 && (await give(tx, review.userId, review.id, "PIONEER", `PIONEER:${review.propertyId}`, now))) total += POINTS.PIONEER;
   }
   return total;
 }

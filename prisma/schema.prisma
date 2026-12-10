@@ -894,6 +894,7 @@ enum PointKind {
   SIGNUP // welcome bonus, once per account
   REFERRAL // someone joined with this user's invite link
   DAILY_OPEN // opened the app (signed in) on an IST calendar day
+  PIONEER // bonus for the first approved review of a business (one per business)
 }
 
 /// "Helpful" taps on a review: one per signed-in user per review.
