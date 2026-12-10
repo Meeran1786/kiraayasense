@@ -5,6 +5,8 @@ import { nearbyPropertyIds } from "@/lib/db/locations";
 import type { RelationshipKey } from "@/lib/relationships";
 import type { Prisma } from "@prisma/client";
 import { reviewWeight, weightedAverage } from "@/lib/reviewWeights";
+import { isValidBusinessName, VALID_NAME_WHERE } from "@/lib/businessName";
+import { cityForDistrict, type MajorCity } from "@/lib/cities";
 
 export type DataSourceKey = "USER" | "ADMIN" | "OSM" | "OVERTURE" | "MCA";
 
@@ -292,15 +294,35 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
   };
 }
 
+/** "Top-rated by reviewers" on the home page only shows listings at or above this. */
+export const TOP_RATED_MIN_RATING = 4.0;
+/** ...that also have at least this many reviewers with approved proof. */
+export const TOP_RATED_MIN_VERIFIED = 1;
+
+/**
+ * Home page "Top-rated by reviewers": only listings with a real name, at
+ * least one verified (proof-approved) reviewer and a score of 4.0 or more,
+ * ranked by verified reviewers, then score, then total reviewers.
+ */
 export async function getFeaturedProperties(limit = 6): Promise<DbProperty[]> {
   const properties = await prisma.property.findMany({
-    where: { status: "APPROVED", reviews: { some: { status: "APPROVED" } } },
+    where: {
+      status: "APPROVED",
+      ...VALID_NAME_WHERE,
+      reviews: { some: { status: "APPROVED", proofs: { some: { status: "APPROVED" } } } },
+    },
     include: propertyInclude,
   });
   return properties
+    .filter((p) => isValidBusinessName(p.name))
     .map(hydrateProperty)
-    .filter((p) => p.approvedReviewCount > 0)
-    .sort((a, b) => b.overallRating - a.overallRating)
+    .filter((p) => p.verifiedProofCount >= TOP_RATED_MIN_VERIFIED && p.overallRating >= TOP_RATED_MIN_RATING)
+    .sort(
+      (a, b) =>
+        b.verifiedProofCount - a.verifiedProofCount ||
+        b.overallRating - a.overallRating ||
+        b.approvedReviewCount - a.approvedReviewCount
+    )
     .slice(0, limit);
 }
 
@@ -310,7 +332,8 @@ export async function getPropertyById(id: string): Promise<DbProperty | null> {
     where: { id, status: "APPROVED" },
     include: propertyInclude,
   });
-  return property ? hydrateProperty(property) : null;
+  // A placeholder name ("#NA", "null") is an import artefact, not a business page.
+  return property && isValidBusinessName(property.name) ? hydrateProperty(property) : null;
 }
 
 export const SEARCH_LIMIT = 60;
@@ -346,7 +369,7 @@ export async function countListings(filters: Pick<SearchFilters, "category" | "s
 }
 
 export async function searchProperties(filters: SearchFilters): Promise<DbProperty[]> {
-  const where: Prisma.PropertyWhereInput = { status: "APPROVED" };
+  const where: Prisma.PropertyWhereInput = { status: "APPROVED", ...VALID_NAME_WHERE };
 
   if (filters.q) {
     const q = filters.q;
@@ -389,7 +412,7 @@ export async function searchProperties(filters: SearchFilters): Promise<DbProper
     take: nearOrder && filters.sort === "nearest" ? undefined : SEARCH_LIMIT,
   });
 
-  let results = properties.map(hydrateProperty);
+  let results = properties.filter((p) => isValidBusinessName(p.name)).map(hydrateProperty);
 
   if (filters.minRating) {
     results = results.filter((p) => p.overallRating >= filters.minRating!);
@@ -415,13 +438,38 @@ export async function searchProperties(filters: SearchFilters): Promise<DbProper
   return results;
 }
 
-export async function getPopularLocalities(): Promise<{ name: string; district: string; propertyCount: number }[]> {
-  const localities = await prisma.locality.findMany({
-    include: { _count: { select: { properties: { where: { status: "APPROVED" } } } } },
+export interface PopularCity extends MajorCity {
+  /** Published listings across the city's districts. */
+  propertyCount: number;
+  /** The district with the most listings, used for the city's search link. */
+  district: string;
+}
+
+/**
+ * Home page "Popular cities": only the major cities in lib/cities.ts, never
+ * small localities or sectors, with their published listing counts. A city
+ * spread over several districts (Mumbai + Mumbai Suburban) is added up.
+ */
+export async function getPopularCities(limit = 12): Promise<PopularCity[]> {
+  const groups = await prisma.property.groupBy({
+    by: ["state", "district"],
+    where: { status: "APPROVED", ...VALID_NAME_WHERE },
+    _count: { _all: true },
   });
-  return localities
-    .map((l) => ({ name: l.name, district: l.district, propertyCount: l._count.properties }))
-    .filter((l) => l.propertyCount > 0)
+  const byCity = new Map<string, PopularCity & { top: number }>();
+  for (const g of groups) {
+    const city = cityForDistrict(g.district, g.state);
+    if (!city) continue;
+    const entry = byCity.get(city.key) ?? { ...city, propertyCount: 0, district: g.district, top: 0 };
+    entry.propertyCount += g._count._all;
+    if (g._count._all > entry.top) {
+      entry.top = g._count._all;
+      entry.district = g.district;
+    }
+    byCity.set(city.key, entry);
+  }
+  return Array.from(byCity.values())
     .sort((a, b) => b.propertyCount - a.propertyCount)
-    .slice(0, 6);
+    .slice(0, limit)
+    .map(({ top: _top, ...c }) => c);
 }

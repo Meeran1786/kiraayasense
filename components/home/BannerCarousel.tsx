@@ -24,7 +24,8 @@ function sessionId(): string {
 }
 
 /**
- * Home-page ad carousel, between the header and the search box. Banners are
+ * Home-page ad carousel, in a small "From our partners" block near the
+ * bottom of the page (never above the hero, which belongs to the search). Banners are
  * 4:1 images set in /admin/banners. It moves on by itself every few seconds,
  * stops while hovered, focused or when the visitor prefers reduced motion,
  * can be swiped on phones, and runs right-to-left in Urdu. Each banner counts
@@ -95,12 +96,13 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
       ref={rootRef}
       aria-roledescription="carousel"
       aria-label={t("ads.region")}
-      className="mx-auto w-full max-w-6xl text-start sm:px-6"
+      className="mx-auto w-full max-w-3xl px-4 py-6 text-start sm:px-6"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--ks-text-faint)]">{t("ads.partners")}</p>
       <div
         className="group relative overflow-hidden rounded-2xl border"
         style={{ borderColor: "var(--ks-border-soft)", background: "var(--ks-bg-elevated)" }}
@@ -144,7 +146,9 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
                 alt={b.title}
                 width={1600}
                 height={400}
-                loading={i === 0 ? "eager" : "lazy"}
+                // Below the fold now, so never competes with the hero for bandwidth.
+                loading="lazy"
+                decoding="async"
                 className="block aspect-[4/1] w-full object-cover"
               />
             </a>

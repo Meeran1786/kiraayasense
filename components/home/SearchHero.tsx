@@ -3,18 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, LocateFixed, PlayCircle, Search } from "lucide-react";
+import { Coins, Loader2, LocateFixed, PenLine, PlayCircle, Search } from "lucide-react";
 import { brand, brandGradient } from "@/lib/brand";
 import { useT } from "@/lib/i18n/client";
 
-export function SearchHero({
-  categories,
-  top,
-}: {
-  categories: { slug: string; name: string }[];
-  /** Shown above the headline, inside the hero background (the ad carousel). */
-  top?: React.ReactNode;
-}) {
+/**
+ * The home hero: the promise, the search box and, beside it, the main
+ * contribution action. Ads never sit here (the carousel is lower on the page)
+ * so the value proposition owns the first screen.
+ */
+export function SearchHero({ categories }: { categories: { slug: string; name: string }[] }) {
   const router = useRouter();
   const t = useT();
   const [q, setQ] = useState("");
@@ -60,11 +58,10 @@ export function SearchHero({
 
   return (
     <section
-      className={`relative overflow-hidden px-4 pb-14 text-center sm:px-6 ${top ? "pt-4" : "pt-14"}`}
+      className="relative overflow-hidden px-4 pb-10 pt-12 text-center sm:px-6 sm:pt-14"
       style={{ background: `radial-gradient(120% 100% at 50% -20%, oklch(30% 0.06 25 / 0.35), transparent), ${brand.navy}` }}
     >
-      {top}
-      <p className={`text-xs font-semibold uppercase tracking-widest ${top ? "mt-8" : ""}`} style={{ color: "var(--ks-text-muted)" }}>
+      <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--ks-text-muted)" }}>
         {t("home.kicker")}
       </p>
       <h1 className="mx-auto mt-3 max-w-2xl text-3xl font-bold sm:text-4xl" style={{ color: brand.white }}>
@@ -74,12 +71,13 @@ export function SearchHero({
         {t("home.subtitle")}
       </p>
 
+      <div className="mx-auto mt-7 flex max-w-5xl flex-col items-stretch gap-3 lg:flex-row lg:items-center">
       <form
         onSubmit={handleSubmit}
-        className="mx-auto mt-7 flex max-w-2xl flex-col gap-2 rounded-2xl border p-2 sm:flex-row"
+        className="flex flex-1 flex-col gap-2 rounded-2xl border p-2 sm:flex-row"
         style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-elevated)" }}
       >
-        <div className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: "var(--ks-bg-input)" }}>
+        <div className="flex min-w-0 flex-[2] items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: "var(--ks-bg-input)" }}>
           <Search size={16} className="shrink-0 text-[var(--ks-text-muted)]" />
           <input
             value={q}
@@ -111,6 +109,21 @@ export function SearchHero({
           {t("home.search")}
         </button>
       </form>
+        <Link
+          href="/search?review=1"
+          className="group relative inline-flex items-center justify-center gap-2 rounded-2xl border-2 px-5 py-3 text-sm font-bold transition-colors hover:bg-[color-mix(in_oklch,var(--ks-coral)_12%,transparent)] lg:py-4"
+          style={{ borderColor: "var(--ks-coral)", color: "var(--ks-text)" }}
+        >
+          <PenLine size={16} style={{ color: "var(--ks-coral)" }} />
+          <span className="whitespace-nowrap">{t("home.writeReview")}</span>
+          <span
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold text-slate-950"
+            style={{ background: brandGradient }}
+          >
+            <Coins size={11} /> {t("home.earnPoints")}
+          </span>
+        </Link>
+      </div>
       <div className="mt-3 flex flex-col items-center gap-1">
         <button
           type="button"

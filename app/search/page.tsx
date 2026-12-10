@@ -7,9 +7,10 @@ import { HOW_RATINGS_WORK, topRated } from "@/lib/geo";
 import { SITE_URL } from "@/lib/site";
 import { getCategoryTree } from "@/lib/db/categories";
 import { PropertyCard } from "@/components/property/PropertyCard";
+import { PenLine, Search } from "lucide-react";
 import { FilterSidebar } from "@/components/search/FilterSidebar";
 import { Footer } from "@/components/layout/Footer";
-import { brand } from "@/lib/brand";
+import { brand, brandGradient } from "@/lib/brand";
 import { getT } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/translate";
 
@@ -27,6 +28,8 @@ interface SearchPageProps {
     km?: string;
     verified?: string;
     reviewed?: string;
+    /** "1" when the visitor came from "Write a Proof-Backed Review": tapping a result opens the review form. */
+    review?: string;
   };
 }
 
@@ -73,7 +76,7 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
   // with no listings yet: Google reports those as soft 404s.
   const filtersOnly =
     !searchParams.q && !searchParams.minRating && !searchParams.sort && !searchParams.locality && !searchParams.lat &&
-    !searchParams.verified && !searchParams.reviewed;
+    !searchParams.verified && !searchParams.reviewed && !searchParams.review;
   const indexable =
     filtersOnly &&
     (!searchParams.category || !!category) &&
@@ -119,6 +122,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   // The visible heading follows the visitor's language; metadata and the
   // FAQ below stay English so search engines see one stable version.
   const t = getT();
+  const reviewMode = searchParams.review === "1";
   const area = [localityName, searchParams.city, searchParams.city ? undefined : searchParams.state].filter(Boolean).join(", ");
   const shownPlace = near ? t("search.nearYou", { km: near.km }) : area ? t("search.inPlace", { place: area }) : "";
   const heading = searchParams.q
@@ -161,6 +165,34 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {results.length >= SEARCH_LIMIT ? t("search.topShown", { n: SEARCH_LIMIT }) : t.n("search.found", results.length)}
         </p>
 
+        {reviewMode && (
+          <div
+            className="mt-5 rounded-xl border p-4"
+            style={{ borderColor: "color-mix(in oklch, var(--ks-coral) 45%, transparent)", background: "color-mix(in oklch, var(--ks-coral) 8%, var(--ks-bg-elevated))" }}
+          >
+            <p className="flex items-center gap-2 text-sm font-semibold text-[var(--ks-text)]">
+              <PenLine size={16} style={{ color: "var(--ks-coral)" }} />
+              {t("search.pickToReview")}
+            </p>
+            <p className="mt-1 text-xs text-[var(--ks-text-muted)]">{t("search.pickToReviewHint")}</p>
+            <form action="/search" className="mt-3 flex max-w-xl items-center gap-2">
+              <input type="hidden" name="review" value="1" />
+              <div className="flex flex-1 items-center gap-2 rounded-lg border px-3 py-2" style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-input)" }}>
+                <Search size={15} className="shrink-0 text-[var(--ks-text-muted)]" />
+                <input
+                  name="q"
+                  defaultValue={searchParams.q ?? ""}
+                  placeholder={t("home.searchPlaceholder")}
+                  className="w-full bg-transparent text-sm text-[var(--ks-text)] placeholder:text-[var(--ks-text-faint)] focus:outline-none"
+                />
+              </div>
+              <button type="submit" className="rounded-lg px-4 py-2 text-sm font-bold text-slate-950" style={{ background: brandGradient }}>
+                {t("home.search")}
+              </button>
+            </form>
+          </div>
+        )}
+
         <div className="mt-6 flex flex-col gap-6 sm:flex-row">
           <Suspense fallback={null}>
             <FilterSidebar categories={categories} locations={locations} />
@@ -185,7 +217,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {results.map((p) => (
-                  <PropertyCard key={p.id} property={p} />
+                  <PropertyCard key={p.id} property={p} startReview={reviewMode} />
                 ))}
               </div>
             )}

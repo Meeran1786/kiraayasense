@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Coins, History, ImageIcon, ShieldCheck, Star } from "lucide-react";
+import { Coins, History, ImageIcon, Star } from "lucide-react";
 import { HelpfulButton } from "@/components/property/HelpfulButton";
 import { ReportButton } from "@/components/property/ReportButton";
 import type { DbReview } from "@/lib/db/properties";
 import { ReviewText } from "@/components/property/ReviewText";
+import { VerifiedBadge } from "@/components/property/VerifiedBadge";
 import { getT } from "@/lib/i18n/server";
 import type { Translator } from "@/lib/i18n/translate";
 import { translationProvider } from "@/lib/translation";
@@ -66,14 +67,7 @@ export function ReviewList({
               </p>
             </div>
             {review.proofVerified ? (
-              <span
-                className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{ color: "var(--ks-success)", background: "color-mix(in oklch, var(--ks-success) 14%, transparent)" }}
-                title={t("review.verifiedHint")}
-              >
-                <ShieldCheck size={12} />
-                {t("review.verified")}
-              </span>
+              <VerifiedBadge />
             ) : (
               <span
                 className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-[var(--ks-text-muted)]"

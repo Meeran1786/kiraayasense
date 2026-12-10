@@ -1,4 +1,5 @@
 import "server-only";
+import { VALID_NAME_WHERE } from "@/lib/businessName";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/site";
 import { GUIDES } from "@/lib/guides";
@@ -38,6 +39,7 @@ export function sitemapIndex(files: string[]): string {
  */
 const INDEXABLE_BUSINESS: Prisma.PropertyWhereInput = {
   status: "APPROVED",
+  ...VALID_NAME_WHERE,
   OR: [{ reviews: { some: { status: "APPROVED" } } }, { claimStatus: "VERIFIED" }],
 };
 

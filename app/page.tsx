@@ -1,8 +1,10 @@
 import { SearchHero } from "@/components/home/SearchHero";
 import { CategoryChips } from "@/components/home/CategoryChips";
-import { PopularLocalities } from "@/components/home/PopularLocalities";
+import { PopularCities } from "@/components/home/PopularCities";
 import { FeaturedProperties } from "@/components/home/FeaturedProperties";
 import { BannerCarousel } from "@/components/home/BannerCarousel";
+import { HowItWorks } from "@/components/home/HowItWorks";
+import { HOLD_DAYS, MAX_HELPFUL_POINTS_PER_REVIEW, PAYOUT_RUPEES, POINTS, POINTS_PER_PAYOUT } from "@/lib/rewards";
 import { Footer } from "@/components/layout/Footer";
 import { liveBanners } from "@/lib/banners";
 import { brand } from "@/lib/brand";
@@ -50,13 +52,24 @@ export default async function Home() {
   return (
     <main style={{ background: brand.navy, minHeight: "100vh" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_DATA) }} />
-      <SearchHero
-        categories={categories.map(({ slug, name }) => ({ slug, name: categoryName(t, slug, name) }))}
-        top={banners.length ? <BannerCarousel banners={banners} /> : undefined}
+      <SearchHero categories={categories.map(({ slug, name }) => ({ slug, name: categoryName(t, slug, name) }))} />
+      <HowItWorks
+        rewards={{
+          verified: POINTS.VERIFIED_REVIEW,
+          unverified: POINTS.UNVERIFIED_REVIEW,
+          photo: POINTS.PHOTO,
+          details: POINTS.REVIEW_DETAILS,
+          helpfulMax: MAX_HELPFUL_POINTS_PER_REVIEW,
+          pointsPerPayout: POINTS_PER_PAYOUT,
+          payoutRupees: PAYOUT_RUPEES,
+          holdDays: HOLD_DAYS,
+        }}
       />
       <CategoryChips />
-      <PopularLocalities />
       <FeaturedProperties />
+      <PopularCities />
+      {/* Cross-promotions live down here, away from the hero. */}
+      {banners.length > 0 && <BannerCarousel banners={banners} />}
       <Footer />
     </main>
   );

@@ -46,7 +46,7 @@ export default async function AdminBannersPage() {
       </div>
       <p className="mt-2 text-xs text-[var(--ks-text-muted)]">
         The home page carousel shows up to {HOME_BANNER_LIMIT} banners with placement “Home page carousel”, status Active and
-        today inside their run dates, lowest position first. Images: 1600 × 400 px (4:1).
+        today inside their run dates, lowest position first, in a “From our partners” block near the bottom of the home page (never above the search). Images: 1600 × 400 px (4:1).
       </p>
       <p className="mt-1 text-xs font-semibold text-[var(--ks-text)]">
         {liveIds.length} of {HOME_BANNER_LIMIT} carousel slots in use right now.
