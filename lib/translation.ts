@@ -119,7 +119,7 @@ async function claude(texts: string[], to: string): Promise<Batch> {
 }
 
 export interface ReviewTranslationResult {
-  /** review_reasons.id → translated text */
+  /** review_reasons.id (or "comment") → translated text */
   texts: Record<string, string>;
   sourceLang: string | null;
   cached: boolean;
@@ -133,9 +133,11 @@ export type TranslateOutcome =
 export async function translateReview(reviewId: string, to: string, allowNew: () => boolean): Promise<TranslateOutcome> {
   const review = await prisma.review.findFirst({
     where: { id: reviewId, status: "APPROVED" },
-    select: { reasons: { select: { id: true, text: true } } },
+    select: { comment: true, reasons: { select: { id: true, text: true } } },
   });
   if (!review) return { ok: false, status: 404, code: "NOT_FOUND", message: "Review not found" };
+  // The short review's comment is translated under the id "comment".
+  if (review.comment) review.reasons.unshift({ id: "comment", text: review.comment });
 
   const cached = await prisma.reviewTranslation.findUnique({ where: { reviewId_targetLang: { reviewId, targetLang: to } } });
   const cachedTexts = (cached?.texts ?? {}) as Record<string, string>;

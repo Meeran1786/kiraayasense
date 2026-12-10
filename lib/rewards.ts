@@ -3,9 +3,11 @@ import type { PointKind, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 /**
- * Rewards. Review points are earned only for verified reviews (approved with
- * at least one approved proof), never depend on the star rating, and stop
- * counting if their review is later suspended or rejected. There are also
+ * Rewards. An approved review earns 10 points when verified (at least one
+ * approved proof) and 3 without proof; proof approved later swaps the 3 for
+ * the 10. The optional detail ratings add 5. Review points never depend on
+ * the star rating, and stop counting if their review is later suspended or
+ * rejected. There are also
  * account points: a welcome bonus on sign-up, a referral bonus when someone
  * joins with your invite link, and a point for opening the app each day.
  * Every point becomes available 30 days after it is earned.
@@ -18,7 +20,20 @@ import { prisma } from "@/lib/prisma";
  * or clicks.
  */
 
-export const POINTS = { VERIFIED_REVIEW: 10, PHOTO: 5, HELPFUL_VOTE: 1, SIGNUP: 50, REFERRAL: 5, DAILY_OPEN: 1 } as const;
+export const POINTS = {
+  VERIFIED_REVIEW: 10,
+  UNVERIFIED_REVIEW: 3,
+  REVIEW_DETAILS: 5,
+  PHOTO: 5,
+  HELPFUL_VOTE: 1,
+  SIGNUP: 50,
+  REFERRAL: 5,
+  DAILY_OPEN: 1,
+} as const;
+/** Points a reviewer gains by getting an unverified review verified (3 → 10). */
+export const PROOF_UPGRADE_POINTS = POINTS.VERIFIED_REVIEW - POINTS.UNVERIFIED_REVIEW;
+/** The point kinds for a review itself; at most MAX_REWARDED_REVIEWS_PER_DAY a day. */
+const REVIEW_KINDS: PointKind[] = ["VERIFIED_REVIEW", "UNVERIFIED_REVIEW"];
 /** Referral bonuses one person can earn per IST day (guards against account farming). */
 export const MAX_REFERRALS_PER_DAY = 10;
 export const MAX_HELPFUL_POINTS_PER_REVIEW = 20;
@@ -166,33 +181,58 @@ export async function hasDailyOpen(userId: string, now = new Date()): Promise<bo
   return !!hit;
 }
 
-/** Call inside the moderation transaction after a review is approved. */
+/**
+ * Call inside the moderation transaction after a review is approved, and
+ * again after proof added to a published review is approved. Safe to call
+ * more than once: every reward has its own dedupe key.
+ */
 export async function awardApprovedReview(tx: Tx, reviewId: string, now = new Date()): Promise<number> {
   const review = await tx.review.findUnique({
     where: { id: reviewId },
-    include: { proofs: { select: { status: true } }, media: { select: { kind: true, status: true } } },
-  });
-  if (!review || review.status !== "APPROVED") return 0;
-  if (!review.proofs.some((p) => p.status === "APPROVED")) return 0;
-
-  // At most MAX_REWARDED_REVIEWS_PER_DAY reviews earn points per day (IST),
-  // counted by the day each review was written.
-  const dayStart = istDayStart(review.createdAt);
-  const sameDay = await tx.pointEvent.count({
-    where: {
-      userId: review.userId,
-      kind: "VERIFIED_REVIEW",
-      reviewId: { not: review.id },
-      review: { createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) } },
+    include: {
+      proofs: { select: { status: true } },
+      media: { select: { kind: true, status: true } },
+      pointEvents: { select: { kind: true } },
     },
   });
-  if (sameDay >= MAX_REWARDED_REVIEWS_PER_DAY) return 0;
+  if (!review || review.status !== "APPROVED") return 0;
+  const verified = review.proofs.some((p) => p.status === "APPROVED");
+  const has = (kind: PointKind) => review.pointEvents.some((e) => e.kind === kind);
 
-  let total = POINTS.VERIFIED_REVIEW;
-  await give(tx, review.userId, review.id, "VERIFIED_REVIEW", `VERIFIED_REVIEW:${review.id}`, now);
-  if (review.media.some((m) => m.kind === "PHOTO" && m.status === "APPROVED")) {
-    await give(tx, review.userId, review.id, "PHOTO", `PHOTO:${review.id}`, now);
-    total += POINTS.PHOTO;
+  // At most MAX_REWARDED_REVIEWS_PER_DAY reviews earn points per day (IST),
+  // counted by the day each review was written. A review that already earned
+  // (the 3 points, now being upgraded) keeps its place.
+  if (!has("UNVERIFIED_REVIEW")) {
+    const dayStart = istDayStart(review.createdAt);
+    const sameDay = await tx.pointEvent.count({
+      where: {
+        userId: review.userId,
+        kind: { in: REVIEW_KINDS },
+        reviewId: { not: review.id },
+        review: { createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) } },
+      },
+    });
+    if (sameDay >= MAX_REWARDED_REVIEWS_PER_DAY) return 0;
+  }
+
+  let total = 0;
+  if (verified) {
+    if (!has("VERIFIED_REVIEW")) {
+      await tx.pointEvent.deleteMany({ where: { reviewId: review.id, kind: "UNVERIFIED_REVIEW" } });
+      if (await give(tx, review.userId, review.id, "VERIFIED_REVIEW", `VERIFIED_REVIEW:${review.id}`, now)) {
+        total += has("UNVERIFIED_REVIEW") ? PROOF_UPGRADE_POINTS : POINTS.VERIFIED_REVIEW;
+      }
+    }
+    if (review.media.some((m) => m.kind === "PHOTO" && m.status === "APPROVED")) {
+      if (await give(tx, review.userId, review.id, "PHOTO", `PHOTO:${review.id}`, now)) total += POINTS.PHOTO;
+    }
+  } else if (!has("VERIFIED_REVIEW")) {
+    if (await give(tx, review.userId, review.id, "UNVERIFIED_REVIEW", `UNVERIFIED_REVIEW:${review.id}`, now)) {
+      total += POINTS.UNVERIFIED_REVIEW;
+    }
+  }
+  if (review.detailsAddedAt) {
+    if (await give(tx, review.userId, review.id, "REVIEW_DETAILS", `REVIEW_DETAILS:${review.id}`, now)) total += POINTS.REVIEW_DETAILS;
   }
   return total;
 }
@@ -332,7 +372,7 @@ export async function rewardsSummary(userId: string, now = new Date()): Promise<
 export async function reviewRewardInfo(reviewIds: string[], viewerId?: string) {
   if (reviewIds.length === 0) return { rewarded: new Set<string>(), helpful: new Map<string, number>(), votedByViewer: new Set<string>() };
   const [rewarded, counts, mine] = await Promise.all([
-    prisma.pointEvent.findMany({ where: { reviewId: { in: reviewIds }, kind: "VERIFIED_REVIEW" }, select: { reviewId: true } }),
+    prisma.pointEvent.findMany({ where: { reviewId: { in: reviewIds }, kind: { in: REVIEW_KINDS } }, select: { reviewId: true } }),
     prisma.helpfulVote.groupBy({ by: ["reviewId"], where: { reviewId: { in: reviewIds } }, _count: { _all: true } }),
     viewerId
       ? prisma.helpfulVote.findMany({ where: { userId: viewerId, reviewId: { in: reviewIds } }, select: { reviewId: true } })

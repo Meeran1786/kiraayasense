@@ -1,23 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { X, Loader2, ShieldCheck } from "lucide-react";
-import { CategoryScoreSlider } from "./CategoryScoreSlider";
-import { ReasonsEditor } from "./ReasonsEditor";
-import { ProofUploadSection } from "./ProofUploadSection";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Camera, CheckCircle2, Loader2, Star, X } from "lucide-react";
+import { ProofPicker, type ProofEntry } from "./ProofPicker";
 import {
-  MIN_REASONS,
-  MIN_REASON_LENGTH,
-  checkAgainstQuestionSet,
-  reviewSubmissionSchema,
-  type AnswerValue,
-  type ProofType,
-  type QuestionDTO,
+  MAX_COMMENT_LENGTH,
+  MIN_COMMENT_LENGTH,
+  detailQuestions,
   type QuestionSetDTO,
-  type ReasonDraft,
 } from "@/lib/reviewValidation";
 import { RELATIONSHIP_LABELS, type RelationshipKey } from "@/lib/relationships";
+import { uploadFile } from "@/lib/uploadClient";
 import { brand, brandGradient } from "@/lib/brand";
+
+/**
+ * The short review (Dec 2026). Step 1: overall stars, one comment and an
+ * optional proof. Step 2, offered right after posting and skippable: four
+ * star taps from the business's own question set (taste and hygiene for a
+ * restaurant, deposit refund and safety for a PG…), a "does well" and a
+ * "to fix" line, photos, and how the reviewer knows the business.
+ */
 
 interface ReviewSubmissionModalProps {
   propertyId: string;
@@ -30,28 +32,10 @@ interface ReviewSubmissionModalProps {
   onSubmitted: (reviewId: string) => void;
 }
 
-type ProofEntry = { proofType: ProofType; storageKey: string; consented: true };
-
-function makeId() {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `reason-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function blankReasons(set: QuestionSetDTO): ReasonDraft[] {
-  const firstKey = set.questions.find((q) => q.type === "STAR")?.key ?? "";
-  return [
-    { id: makeId(), type: "CON", questionKey: firstKey, text: "" },
-    { id: makeId(), type: "CON", questionKey: firstKey, text: "" },
-    { id: makeId(), type: "PRO", questionKey: firstKey, text: "" },
-  ];
-}
-
-// Star questions start at 3 (the slider needs a value); the rest start
-// unanswered so an untouched optional question isn't submitted.
-function defaultAnswers(set: QuestionSetDTO): Record<string, AnswerValue> {
-  return Object.fromEntries(set.questions.filter((q) => q.type === "STAR").map((q) => [q.id, 3]));
-}
+const STAR_WORDS = ["", "Very bad", "Poor", "Okay", "Good", "Excellent"];
+const POINTS_VERIFIED = 10;
+const POINTS_UNVERIFIED = 3;
+const POINTS_DETAILS = 5;
 
 export function ReviewSubmissionModal({
   propertyId,
@@ -63,171 +47,345 @@ export function ReviewSubmissionModal({
   onClose,
   onSubmitted,
 }: ReviewSubmissionModalProps) {
-  // Step 1 picks how the reviewer knows the business; that (plus the
-  // business's sub-category) decides which questions step 2 asks.
-  const [relationship, setRelationship] = useState<RelationshipKey | null>(
-    relationships.length === 1 ? relationships[0] : null
-  );
-  const [questionSet, setQuestionSet] = useState<QuestionSetDTO | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
-  const [reasons, setReasons] = useState<ReasonDraft[]>([]);
+  const [stage, setStage] = useState<"short" | "details">("short");
+  const [overall, setOverall] = useState(0);
+  const [comment, setComment] = useState("");
+  const [proofs, setProofs] = useState<ProofEntry[]>([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [mediaStorageKeys, setMediaStorageKeys] = useState<string[]>([]);
-  const [proofEntries, setProofEntries] = useState<ProofEntry[]>([]);
-  const [submitState, setSubmitState] = useState<"idle" | "submitting" | "error">("idle");
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!relationship) return;
-    let cancelled = false;
-    setQuestionSet(null);
-    setLoadError(null);
-    fetch(`/api/question-sets?categoryId=${categoryId}&relationship=${relationship}`)
-      .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(body?.error?.message ?? "Could not load the questions");
-        return body.questionSet as QuestionSetDTO;
-      })
-      .then((set) => {
-        if (cancelled) return;
-        setQuestionSet(set);
-        setAnswers(defaultAnswers(set));
-        setReasons(blankReasons(set));
-      })
-      .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : "Could not load the questions"));
-    return () => {
-      cancelled = true;
-    };
-  }, [relationship, categoryId]);
-
-  // Reason rows the user has started (typed at least one character into).
-  // A pristine row is an unused slot and must not be sent, or the 20-char
-  // minimum would reject the whole submission over a field never touched.
-  const startedReasons = useMemo(() => reasons.filter((r) => r.text.trim().length > 0), [reasons]);
-
-  const payload = useMemo(
-    () =>
-      questionSet && relationship
-        ? {
-            propertyId,
-            relationship,
-            questionSetId: questionSet.id,
-            isAnonymous,
-            answers: Object.entries(answers).map(([questionId, value]) => ({ questionId, value })),
-            reasons: startedReasons.map(({ id, ...rest }) => rest),
-            mediaStorageKeys,
-            proofStorageKeys: proofEntries,
-          }
-        : null,
-    [propertyId, relationship, questionSet, isAnonymous, answers, startedReasons, mediaStorageKeys, proofEntries]
-  );
-
-  const problems = useMemo(() => {
-    if (!payload || !questionSet) return ["Pick how you know this business."];
-    const parsed = reviewSubmissionSchema.safeParse(payload);
-    if (!parsed.success) return parsed.error.issues.map((i) => i.message);
-    return checkAgainstQuestionSet(parsed.data, questionSet);
-  }, [payload, questionSet]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const starQuestions = questionSet?.questions.filter((q) => q.type === "STAR") ?? [];
-  const factQuestions = questionSet?.questions.filter((q) => q.type !== "STAR") ?? [];
+  const trimmed = comment.trim().length;
+  const ready = overall > 0 && trimmed >= MIN_COMMENT_LENGTH && trimmed <= MAX_COMMENT_LENGTH;
 
-  const setAnswer = (questionId: string, value: AnswerValue | null) =>
-    setAnswers((prev) => {
-      const next = { ...prev };
-      if (value === null) delete next[questionId];
-      else next[questionId] = value;
-      return next;
-    });
-
-  const handleSubmit = async () => {
-    if (!payload || problems.length > 0) return;
-    setSubmitState("submitting");
-    setSubmitError(null);
+  const post = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
     try {
       const res = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ propertyId, overall, comment, isAnonymous, proofStorageKeys: proofs }),
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error?.message ?? "Could not submit your review");
-      }
-      const { id } = await res.json();
-      onSubmitted(id);
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error?.message ?? "Could not post your review");
+      setReviewId(body.id);
+      setStage("details");
     } catch (err) {
-      setSubmitState("error");
-      setSubmitError(err instanceof Error ? err.message : "Something went wrong");
-      return;
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setBusy(false);
     }
-    setSubmitState("idle");
+  };
+
+  const finish = () => {
+    if (reviewId) onSubmitted(reviewId);
+    else onClose();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="review-modal-title"
-    >
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={stage === "details" ? finish : onClose} />
+      <div className="relative flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl" style={{ background: brand.navy }}>
+        {stage === "short" ? (
+          <>
+            <Header label="Write a review" title={propertyName} onClose={onClose} />
+            <div className="flex-1 overflow-y-auto px-5 pb-4">
+              <section
+                className="flex flex-col items-center gap-1 rounded-2xl border px-3 py-4"
+                style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
+              >
+                <h3 className="text-base font-semibold text-[var(--ks-text)]">How was it overall?</h3>
+                <StarPicker value={overall} onChange={setOverall} size={40} label="Overall rating" />
+                <p className="h-5 text-sm font-semibold" style={{ color: brand.coral }}>
+                  {STAR_WORDS[overall]}
+                </p>
+              </section>
 
-      <div
-        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl"
-        style={{ background: brand.navy }}
-      >
-        {/* Header */}
-        <div className="relative shrink-0 overflow-hidden px-5 pb-5 pt-5 sm:px-6">
-          <div
-            className="pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full opacity-30 blur-2xl"
-            style={{ background: brand.coral }}
-          />
-          <div
-            className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full opacity-20 blur-2xl"
-            style={{ background: brand.magenta }}
-          />
-          <div className="relative flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--ks-text-muted)" }}>
-                Write a verified review
-              </p>
-              <h2 id="review-modal-title" className="mt-1 text-xl font-bold" style={{ color: brand.white }}>
-                {propertyName}
-              </h2>
+              <section className="mt-5 flex flex-col gap-2">
+                <label htmlFor="review-comment" className="text-base font-semibold text-[var(--ks-text)]">
+                  Tell others what happened
+                </label>
+                <textarea
+                  id="review-comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  rows={4}
+                  maxLength={MAX_COMMENT_LENGTH}
+                  dir="auto"
+                  placeholder={
+                    isHousing
+                      ? "e.g. Clean rooms and good food, but the deposit refund took 2 months."
+                      : "e.g. Friendly staff and fair prices, but we waited 40 minutes."
+                  }
+                  className="rounded-xl border bg-[var(--ks-bg-input)] px-3.5 py-3 text-base leading-relaxed text-[var(--ks-text)] outline-none focus:border-[var(--ks-magenta)]"
+                  style={{ borderColor: "var(--ks-border-strong)" }}
+                />
+                <div className="flex justify-between text-xs text-[var(--ks-text-muted)]">
+                  <span>One or two lines is enough</span>
+                  <span style={{ color: trimmed >= MIN_COMMENT_LENGTH ? brand.success : undefined, fontWeight: 600 }}>
+                    {trimmed} / {MIN_COMMENT_LENGTH} min
+                  </span>
+                </div>
+              </section>
+
+              <section className="mt-5 flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-semibold text-[var(--ks-text)]">
+                    Add proof <span className="font-normal text-[var(--ks-text-muted)]">(optional)</span>
+                  </h3>
+                  <span className="text-xs font-semibold" style={{ color: brand.success }}>
+                    Makes it Verified
+                  </span>
+                </div>
+                <ProofPicker defaultProofType={isHousing ? "UPI_TRANSACTION" : "INVOICE_RECEIPT"} onChange={setProofs} />
+              </section>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <PointsTile active={proofs.length > 0} tone="success" points={POINTS_VERIFIED} label="With proof (Verified)" />
+                <PointsTile active={proofs.length === 0} tone="muted" points={POINTS_UNVERIFIED} label="Without proof" />
+              </div>
+
+              <label className="mt-4 flex min-h-[44px] items-start gap-2.5 text-sm text-[var(--ks-text-muted)]">
+                <input type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} className="mt-1 h-4 w-4" />
+                <span>
+                  Post without my name
+                  <span className="block text-xs text-[var(--ks-text-faint)]">It won&apos;t appear on your public profile either.</span>
+                </span>
+              </label>
+
+              {error && (
+                <p className="mt-2 text-sm" style={{ color: brand.danger }}>
+                  {error}
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="shrink-0 rounded-full p-1.5 text-[var(--ks-text-muted)] transition-colors hover:bg-white/10"
-              aria-label="Close"
+            <Footer>
+              <button
+                type="button"
+                onClick={post}
+                disabled={!ready || busy}
+                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-slate-950 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ background: brandGradient }}
+              >
+                {busy && <Loader2 size={16} className="animate-spin" />}
+                {busy ? "Posting…" : "Post review"}
+              </button>
+              <p className="mt-2 text-center text-xs text-[var(--ks-text-faint)]">
+                {overall === 0
+                  ? "Tap a star to start."
+                  : trimmed < MIN_COMMENT_LENGTH
+                    ? `Write ${MIN_COMMENT_LENGTH - trimmed} more character${MIN_COMMENT_LENGTH - trimmed === 1 ? "" : "s"}.`
+                    : "Reviews go live after a quick check by our team."}
+              </p>
+            </Footer>
+          </>
+        ) : (
+          <DetailsStep
+            reviewId={reviewId!}
+            categoryId={categoryId}
+            relationships={relationships}
+            verifiedPending={proofs.length > 0}
+            isHousing={isHousing}
+            onDone={finish}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailsStep({
+  reviewId,
+  categoryId,
+  relationships,
+  verifiedPending,
+  isHousing,
+  onDone,
+}: {
+  reviewId: string;
+  categoryId: string;
+  relationships: RelationshipKey[];
+  verifiedPending: boolean;
+  isHousing: boolean;
+  onDone: () => void;
+}) {
+  const [relationship, setRelationship] = useState<RelationshipKey | null>(null);
+  const [set, setSet] = useState<QuestionSetDTO | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  // Ratings by question key, so they survive a switch to another relationship's set.
+  const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [good, setGood] = useState("");
+  const [fix, setFix] = useState("");
+  const [photos, setPhotos] = useState<{ id: string; name: string; key?: string; failed?: boolean }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  const setRelationshipFor = relationship ?? relationships[0];
+  useEffect(() => {
+    if (!setRelationshipFor) return;
+    let cancelled = false;
+    setLoadError(false);
+    fetch(`/api/question-sets?categoryId=${categoryId}&relationship=${setRelationshipFor}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((body) => !cancelled && setSet(body.questionSet as QuestionSetDTO))
+      .catch(() => !cancelled && setLoadError(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [categoryId, setRelationshipFor]);
+
+  const questions = useMemo(() => (set ? detailQuestions(set) : []), [set]);
+  const uploading = photos.some((p) => !p.key && !p.failed);
+  const answers = questions.filter((q) => ratings[q.key]).map((q) => ({ questionId: q.id, value: ratings[q.key] }));
+  const hasSomething = answers.length > 0 || good.trim() || fix.trim() || relationship || photos.some((p) => p.key);
+
+  const addPhotos = async (files: File[]) => {
+    const fresh = files.slice(0, 10 - photos.length).map((f) => ({ id: `${Date.now()}-${f.name}-${Math.random()}`, name: f.name, file: f }));
+    setPhotos((prev) => [...prev, ...fresh.map(({ id, name }) => ({ id, name }))]);
+    for (const f of fresh) {
+      try {
+        const key = await uploadFile(f.file, "REVIEW_MEDIA");
+        setPhotos((prev) => prev.map((p) => (p.id === f.id ? { ...p, key } : p)));
+      } catch {
+        setPhotos((prev) => prev.map((p) => (p.id === f.id ? { ...p, failed: true } : p)));
+      }
+    }
+  };
+
+  const save = async () => {
+    if (!set || !hasSomething || busy || uploading) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/reviews/${reviewId}/details`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          relationship,
+          questionSetId: set.id,
+          answers,
+          good: good.trim() || undefined,
+          fix: fix.trim() || undefined,
+          mediaStorageKeys: photos.filter((p) => p.key).map((p) => p.key),
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error?.message ?? "Could not save the details");
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-3 px-5 py-4" style={{ background: "color-mix(in oklch, var(--ks-success) 14%, transparent)" }}>
+        <CheckCircle2 size={28} className="shrink-0" style={{ color: brand.success }} />
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-bold text-[var(--ks-text)]">Thanks! Your review is sent</p>
+          <p className="text-sm text-[var(--ks-text-muted)]">
+            {verifiedPending ? POINTS_VERIFIED : POINTS_UNVERIFIED} points once approved
+            {verifiedPending ? " and your proof is checked" : ""}
+          </p>
+        </div>
+        <button type="button" onClick={onDone} aria-label="Close" className="rounded-full p-2 text-[var(--ks-text-muted)] hover:bg-white/10">
+          <X size={20} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 pb-4 pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="review-modal-title" className="text-xl font-bold text-[var(--ks-text)]">
+            Add a few quick details?
+          </h2>
+          <span className="shrink-0 rounded-full px-3 py-1 text-sm font-bold text-slate-950" style={{ background: brandGradient }}>
+            +{POINTS_DETAILS} points
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-[var(--ks-text-muted)]">A few taps. Skip any you&apos;re unsure about.</p>
+
+        <div className="mt-4 rounded-2xl border px-4 py-1" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
+          {!set && !loadError && (
+            <p className="flex items-center gap-2 py-4 text-sm text-[var(--ks-text-muted)]">
+              <Loader2 size={14} className="animate-spin" /> Loading…
+            </p>
+          )}
+          {loadError && <p className="py-4 text-sm text-[var(--ks-text-muted)]">Couldn&apos;t load the questions. You can still add the lines below.</p>}
+          {questions.map((q, i) => (
+            <div
+              key={q.id}
+              className="flex min-h-[56px] items-center justify-between gap-2"
+              style={{ borderTop: i ? "1px solid var(--ks-border-soft)" : undefined }}
             >
-              <X size={20} />
-            </button>
-          </div>
-          <div className="relative mt-3 flex items-center gap-1.5 text-xs" style={{ color: "var(--ks-text-muted)" }}>
-            <ShieldCheck size={14} style={{ color: brand.success }} />
-            Reviews publish only after moderation.
-          </div>
+              <span className="text-sm font-medium text-[var(--ks-text)]">{q.label}</span>
+              <StarPicker
+                value={ratings[q.key] ?? 0}
+                onChange={(v) => setRatings((prev) => ({ ...prev, [q.key]: prev[q.key] === v ? 0 : v }))}
+                size={24}
+                label={q.label}
+              />
+            </div>
+          ))}
         </div>
 
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto px-5 pb-4 sm:px-6">
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-[var(--ks-text)]">How do you know this business?</h3>
+        <Line id="good" label="One thing they do well" value={good} onChange={setGood} placeholder={isHousing ? "e.g. Safe area, warden at night" : "e.g. Fresh food, big portions"} />
+        <Line id="fix" label="One thing to fix" value={fix} onChange={setFix} placeholder={isHousing ? "e.g. Deposit refund took 6 weeks" : "e.g. Long wait on weekends"} />
+
+        <div className="mt-4 flex flex-col gap-2">
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/jpeg,image/png"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) addPhotos(Array.from(e.target.files));
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => photoInput.current?.click()}
+            className="flex min-h-[44px] items-center gap-2 self-start rounded-full border px-4 text-sm font-medium text-[var(--ks-text)]"
+            style={{ borderColor: "var(--ks-border-strong)" }}
+          >
+            <Camera size={16} /> Add photos <span className="text-[var(--ks-text-faint)]">(optional)</span>
+          </button>
+          {photos.length > 0 && (
+            <ul className="flex flex-wrap gap-2 text-xs text-[var(--ks-text-muted)]">
+              {photos.map((p) => (
+                <li key={p.id} className="flex items-center gap-1 rounded-md border px-2 py-1" style={{ borderColor: "var(--ks-border)" }}>
+                  {!p.key && !p.failed && <Loader2 size={12} className="animate-spin" />}
+                  {p.key && <CheckCircle2 size={12} style={{ color: brand.success }} />}
+                  <span className="max-w-[140px] truncate">{p.failed ? `${p.name} failed` : p.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {relationships.length > 0 && (
+          <div className="mt-5 flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-[var(--ks-text)]">
+              How do you know them? <span className="font-normal text-[var(--ks-text-muted)]">(optional)</span>
+            </h3>
             <div className="flex flex-wrap gap-2">
               {relationships.map((r) => (
                 <button
                   key={r}
                   type="button"
-                  onClick={() => setRelationship(r)}
-                  className="rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors"
+                  onClick={() => setRelationship(relationship === r ? null : r)}
+                  className="min-h-[40px] rounded-full border px-3.5 text-sm font-medium transition-colors"
                   style={
                     relationship === r
-                      ? { background: brand.white, color: "oklch(15% 0.02 260)", borderColor: brand.white }
+                      ? { background: brand.white, color: "var(--ks-bg)", borderColor: brand.white }
                       : { borderColor: "var(--ks-border-strong)", color: "var(--ks-text-muted)" }
                   }
                 >
@@ -235,191 +393,118 @@ export function ReviewSubmissionModal({
                 </button>
               ))}
             </div>
-          </section>
+          </div>
+        )}
 
-          {relationship && !questionSet && !loadError && (
-            <p className="mt-6 flex items-center gap-2 text-xs text-[var(--ks-text-muted)]">
-              <Loader2 size={14} className="animate-spin" /> Loading questions…
-            </p>
-          )}
-          {loadError && (
-            <p className="mt-6 text-xs" style={{ color: brand.danger }}>
-              {loadError}
-            </p>
-          )}
+        {error && (
+          <p className="mt-3 text-sm" style={{ color: brand.danger }}>
+            {error}
+          </p>
+        )}
+      </div>
 
-          {questionSet && (
-            <>
-              <hr className="my-5 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
-
-              <section>
-                <h3 className="mb-1 text-sm font-semibold text-[var(--ks-text)]">Rate your experience</h3>
-                <p className="mb-2 text-xs text-[var(--ks-text-muted)]">
-                  1 star = a serious problem, 5 stars = no complaints.
-                </p>
-                <div className="divide-y" style={{ borderColor: "var(--ks-border)" }}>
-                  {starQuestions.map((q) => (
-                    <CategoryScoreSlider
-                      key={q.id}
-                      questionKey={q.key}
-                      label={q.label}
-                      helpText={q.helpText}
-                      value={(answers[q.id] as number) ?? 3}
-                      onChange={(v) => setAnswer(q.id, v)}
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {factQuestions.length > 0 && (
-                <>
-                  <hr className="my-5 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
-                  <section className="flex flex-col gap-4">
-                    <h3 className="text-sm font-semibold text-[var(--ks-text)]">A few quick facts</h3>
-                    {factQuestions.map((q) => (
-                      <FactQuestion key={q.id} question={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)} />
-                    ))}
-                  </section>
-                </>
-              )}
-
-              <hr className="my-5 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
-
-              <section>
-                <ReasonsEditor reasons={reasons} topics={starQuestions} onChange={setReasons} />
-              </section>
-
-              <hr className="my-5 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
-
-              <section>
-                <ProofUploadSection
-                  key={questionSet.id}
-                  mediaRequired={questionSet.mediaRequired}
-                  proofRequired={questionSet.proofRequired}
-                  defaultProofType={isHousing ? "UPI_TRANSACTION" : "INVOICE_RECEIPT"}
-                  onMediaChange={setMediaStorageKeys}
-                  onProofChange={setProofEntries}
-                />
-              </section>
-
-              <label className="mt-5 flex items-start gap-2 text-xs text-[var(--ks-text-muted)]">
-                <input
-                  type="checkbox"
-                  checked={isAnonymous}
-                  onChange={(e) => setIsAnonymous(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  Post anonymously. Your name and initial are hidden, and the review won&apos;t appear on your public
-                  profile.
-                  {relationship === "EMPLOYEE" && " Recommended for employee reviews."}
-                </span>
-              </label>
-
-              {problems.length > 0 && (startedReasons.length > 0 || mediaStorageKeys.length > 0) && (
-                <p className="mt-4 text-xs" style={{ color: brand.danger }}>
-                  {startedReasons.some((r) => r.text.trim().length < MIN_REASON_LENGTH)
-                    ? `One of your reasons is under ${MIN_REASON_LENGTH} characters — finish it or remove it.`
-                    : startedReasons.length < MIN_REASONS
-                    ? `Add at least ${MIN_REASONS} reasons with ${MIN_REASON_LENGTH}+ characters each.`
-                    : problems[0]}
-                </p>
-              )}
-            </>
-          )}
-
-          {submitError && (
-            <p className="mt-3 text-xs" style={{ color: brand.danger }}>
-              {submitError}
-            </p>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div
-          className="shrink-0 border-t px-5 py-4 sm:px-6"
-          style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-input)" }}
+      <Footer>
+        <button
+          type="button"
+          onClick={save}
+          disabled={!set || !hasSomething || busy || uploading}
+          className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-slate-950 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          style={{ background: brandGradient }}
         >
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={problems.length > 0 || submitState === "submitting"}
-            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-slate-950 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ background: brandGradient }}
-          >
-            {submitState === "submitting" && <Loader2 size={16} className="animate-spin" />}
-            {submitState === "submitting" ? "Submitting for review…" : "Submit review"}
-          </button>
+          {busy && <Loader2 size={16} className="animate-spin" />}
+          Add details
+        </button>
+        <button type="button" onClick={onDone} className="mt-1 min-h-[44px] w-full text-sm font-semibold text-[var(--ks-text-muted)]">
+          Maybe later
+        </button>
+      </Footer>
+    </>
+  );
+}
+
+function Header({ label, title, onClose }: { label: string; title: string; onClose: () => void }) {
+  return (
+    <div className="relative shrink-0 overflow-hidden px-5 pb-4 pt-5">
+      <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full opacity-30 blur-2xl" style={{ background: brand.coral }} />
+      <div className="relative flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[var(--ks-text-muted)]">{label}</p>
+          <h2 id="review-modal-title" className="mt-0.5 text-xl font-bold text-[var(--ks-text)]">
+            {title}
+          </h2>
         </div>
+        <button type="button" onClick={onClose} className="shrink-0 rounded-full p-2 text-[var(--ks-text-muted)] hover:bg-white/10" aria-label="Close">
+          <X size={20} />
+        </button>
       </div>
     </div>
   );
 }
 
-function FactQuestion({
-  question,
-  value,
-  onChange,
-}: {
-  question: QuestionDTO;
-  value: AnswerValue | undefined;
-  onChange: (value: AnswerValue | null) => void;
-}) {
-  const label = (
-    <span className="text-sm text-[var(--ks-text)]">
-      {question.label}
-      {!question.required && <span className="ml-1 text-xs text-[var(--ks-text-faint)]">(optional)</span>}
-      {question.helpText && <span className="block text-[11px] text-[var(--ks-text-faint)]">{question.helpText}</span>}
-    </span>
-  );
-  const chip = (text: string, active: boolean, onClick: () => void) => (
-    <button
-      key={text}
-      type="button"
-      onClick={onClick}
-      className="rounded-full border px-3 py-1 text-xs font-medium"
-      style={
-        active
-          ? { background: brand.white, color: "oklch(15% 0.02 260)", borderColor: brand.white }
-          : { borderColor: "var(--ks-border-strong)", color: "var(--ks-text-muted)" }
-      }
-    >
-      {text}
-    </button>
-  );
-
-  if (question.type === "YES_NO") {
-    return (
-      <div className="flex flex-col gap-2">
-        {label}
-        <div className="flex gap-2">
-          {chip("Yes", value === true, () => onChange(value === true ? null : true))}
-          {chip("No", value === false, () => onChange(value === false ? null : false))}
-        </div>
-      </div>
-    );
-  }
-  if (question.type === "SINGLE_CHOICE") {
-    return (
-      <div className="flex flex-col gap-2">
-        {label}
-        <div className="flex flex-wrap gap-2">
-          {question.options.map((opt) => chip(opt, value === opt, () => onChange(value === opt ? null : opt)))}
-        </div>
-      </div>
-    );
-  }
+function Footer({ children }: { children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-2">
-      {label}
+    <div className="shrink-0 border-t px-5 py-3" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-input)" }}>
+      {children}
+    </div>
+  );
+}
+
+function StarPicker({ value, onChange, size, label }: { value: number; onChange: (v: number) => void; size: number; label: string }) {
+  return (
+    <div className="flex" role="radiogroup" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          aria-checked={value === n}
+          aria-label={`${n} star${n === 1 ? "" : "s"}`}
+          onClick={() => onChange(n)}
+          className="flex items-center justify-center"
+          style={{ width: Math.max(size + 10, 36), height: Math.max(size + 10, 44) }}
+        >
+          <Star size={size} strokeWidth={1.5} style={{ color: n <= value ? brand.coral : "var(--ks-text-faint)", fill: n <= value ? brand.coral : "none" }} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PointsTile({ active, tone, points, label }: { active: boolean; tone: "success" | "muted"; points: number; label: string }) {
+  const color = tone === "success" ? brand.success : "var(--ks-text-muted)";
+  return (
+    <div
+      className="rounded-xl border px-3 py-2.5 transition-opacity"
+      style={{
+        borderColor: active ? color : "var(--ks-border)",
+        background: tone === "success" ? "color-mix(in oklch, var(--ks-success) 12%, transparent)" : "var(--ks-bg-elevated-2)",
+        opacity: active ? 1 : 0.65,
+      }}
+    >
+      <p className="text-lg font-bold" style={{ color }}>
+        {points} points
+      </p>
+      <p className="text-xs text-[var(--ks-text-muted)]">{label}</p>
+    </div>
+  );
+}
+
+function Line({ id, label, value, onChange, placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="mt-4 flex flex-col gap-1.5">
+      <label htmlFor={`detail-${id}`} className="text-sm font-semibold text-[var(--ks-text)]">
+        {label} <span className="font-normal text-[var(--ks-text-muted)]">(optional)</span>
+      </label>
       <input
-        type="number"
-        min={0}
-        value={typeof value === "number" ? value : ""}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-        className="w-40 rounded-md border bg-transparent px-2.5 py-1.5 text-sm text-[var(--ks-text)]"
-        style={{ borderColor: "var(--ks-border)" }}
+        id={`detail-${id}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={300}
+        dir="auto"
+        placeholder={placeholder}
+        className="min-h-[46px] rounded-xl border bg-[var(--ks-bg-input)] px-3.5 text-base text-[var(--ks-text)] outline-none focus:border-[var(--ks-magenta)]"
+        style={{ borderColor: "var(--ks-border-strong)" }}
       />
-    </label>
+    </div>
   );
 }

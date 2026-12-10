@@ -91,6 +91,79 @@ export const reviewSubmissionSchema = z.object({
 });
 
 export type ReviewSubmissionInput = z.infer<typeof reviewSubmissionSchema>;
+
+/* ── Short review (Dec 2026) ─────────────────────────────────────────────
+ * Step 1: overall stars + one comment, proof optional (adds the Verified
+ * badge). Step 2, optional and offered right after: up to DETAIL_QUESTIONS
+ * star taps from the business's question set, a "does well" and a "to fix"
+ * line, and how the reviewer knows the business. Proof can also be added
+ * later from the reviewer's profile.
+ */
+export const MIN_COMMENT_LENGTH = 30;
+export const MAX_COMMENT_LENGTH = 2000;
+export const DETAIL_QUESTIONS = 4;
+export const MAX_PROOFS = 5;
+
+export const shortReviewSchema = z.object({
+  propertyId: z.string().uuid(),
+  overall: z.number().int().min(1, "Tap a star rating").max(5),
+  comment: z
+    .string()
+    .trim()
+    .min(MIN_COMMENT_LENGTH, `Write at least ${MIN_COMMENT_LENGTH} characters`)
+    .max(MAX_COMMENT_LENGTH, `Keep it under ${MAX_COMMENT_LENGTH} characters`),
+  isAnonymous: z.boolean().default(false),
+  proofStorageKeys: z.array(proofUploadSchema).max(MAX_PROOFS).default([]),
+});
+export type ShortReviewInput = z.infer<typeof shortReviewSchema>;
+
+const optionalLine = z
+  .string()
+  .trim()
+  .max(300, "Keep it under 300 characters")
+  .optional()
+  .transform((v) => (v ? v : undefined))
+  .refine((v) => v === undefined || v.length >= 3, "Write a few more words");
+
+export const reviewDetailsSchema = z.object({
+  relationship: z.enum(RELATIONSHIPS).nullable().default(null),
+  questionSetId: z.string().uuid(),
+  answers: z.array(answerSchema).max(DETAIL_QUESTIONS).default([]),
+  good: optionalLine,
+  fix: optionalLine,
+  mediaStorageKeys: z.array(mediaKeySchema).max(10).default([]),
+});
+export type ReviewDetailsInput = z.infer<typeof reviewDetailsSchema>;
+
+export const addProofSchema = z.object({
+  proofStorageKeys: z.array(proofUploadSchema).min(1, "Add a proof first").max(MAX_PROOFS),
+});
+
+/** The star questions offered in the optional details step. */
+export function detailQuestions(set: QuestionSetDTO): QuestionDTO[] {
+  return set.questions.filter((q) => q.type === "STAR").slice(0, DETAIL_QUESTIONS);
+}
+
+/** Problems with a details submission against the set it answers; empty means valid. */
+export function checkDetails(input: ReviewDetailsInput, set: QuestionSetDTO): string[] {
+  const allowed = new Map(detailQuestions(set).map((q) => [q.id, q]));
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const a of input.answers) {
+    const q = allowed.get(a.questionId);
+    if (!q) {
+      problems.push("A rating doesn't belong to these questions. Reload and try again.");
+      continue;
+    }
+    if (seen.has(q.id)) problems.push(`"${q.label}" was rated twice.`);
+    seen.add(q.id);
+    const p = checkAnswer(q, a.value);
+    if (p) problems.push(p);
+  }
+  const hasSomething = input.answers.length > 0 || input.good || input.fix || input.relationship || input.mediaStorageKeys.length > 0;
+  if (!hasSomething) problems.push("Add at least one detail, or skip this step.");
+  return problems;
+}
 export type ReasonDraft = z.infer<typeof reasonSchema>;
 
 /**

@@ -70,7 +70,7 @@ export async function buildContent(ref: Ref): Promise<Content | null> {
     if (!p || !r || r.overall === null) return null;
     const place = [p.locality, p.district].filter(Boolean).join(", ");
     const reason = r.reasons.find((x) => latin(x.text)) ?? null;
-    const quote = reason ? clip(`${reason.label}: ${reason.text}`, 150) : "";
+    const quote = reason ? clip(reason.label ? `${reason.label}: ${reason.text}` : reason.text, 150) : "";
     const verified = r.proofVerified ? " (verified with a payment proof)" : "";
     return {
       ref,

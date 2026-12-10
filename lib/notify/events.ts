@@ -23,13 +23,16 @@ async function reviewContext(reviewId: string) {
       isAnonymous: true,
       rejectionReason: true,
       user: { select: { displayName: true } },
+      overallStars: true,
       answers: { select: { starValue: true } },
       property: { select: { id: true, name: true, claimStatus: true, claimedByUserId: true, locality: { select: { name: true } } } },
     },
   });
 }
 
-function stars(answers: { starValue: number | null }[]): string {
+function stars(r: { overallStars: number | null; answers: { starValue: number | null }[] }): string {
+  if (r.overallStars) return String(r.overallStars);
+  const answers = r.answers;
   const vals = answers.map((a) => a.starValue).filter((v): v is number => typeof v === "number");
   if (!vals.length) return "";
   return (Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10).toString();
@@ -140,7 +143,7 @@ export function onReviewDecided(reviewId: string, approved: boolean) {
       });
       const ownerId = r.property.claimStatus === "VERIFIED" ? r.property.claimedByUserId : null;
       if (ownerId && ownerId !== r.userId) {
-        const s = stars(r.answers);
+        const s = stars(r);
         notifyUsers([ownerId], {
           type: "OWNER_NEW_REVIEW",
           title: `New ${s ? `${s}★ ` : ""}review on ${r.property.name}`,
@@ -205,6 +208,39 @@ export function onClaimDecided(claimId: string, approved: boolean) {
         : `Your claim for ${c.property.name} wasn't approved.${c.decisionNote ? ` Note: ${c.decisionNote}` : ""}`,
       link,
       whatsapp: { name: "ks_claim_decided", params: [c.property.name, approved ? "approved" : "not approved", abs(link)] },
+    });
+  });
+}
+
+/** A reviewer added proof to their published review: it waits for a moderator. */
+export function onProofAdded(reviewId: string) {
+  later("proof-added", async () => {
+    const r = await reviewContext(reviewId);
+    if (!r) return;
+    const summary = `${r.user.displayName} added proof to their review of ${r.property.name}. Check it to make the review Verified`;
+    notifyAdmins({
+      type: "ADMIN_NEW_REVIEW",
+      title: `Proof to check: ${r.property.name}`,
+      body: `${summary}.`,
+      link: "/admin/reviews",
+      whatsapp: { name: "ks_admin_alert", params: [summary, abs("/admin/reviews")] },
+    }, r.userId);
+  });
+}
+
+/** A moderator checked proof added to a published review. */
+export function onProofDecided(reviewId: string, verified: boolean) {
+  later("proof-decided", async () => {
+    const r = await reviewContext(reviewId);
+    if (!r) return;
+    const link = `/property/${r.property.id}`;
+    notifyUsers([r.userId], {
+      type: "REVIEW_APPROVED",
+      title: verified ? `Your review of ${r.property.name} is now Verified` : `We couldn't verify your proof for ${r.property.name}`,
+      body: verified
+        ? `Thanks for adding proof. Your review of ${r.property.name} now has the Verified badge and earns 10 points in total.`
+        : `The proof you added to your review of ${r.property.name} didn't match the business. Your review stays up as Unverified. You can add a different proof from your profile.`,
+      link,
     });
   });
 }

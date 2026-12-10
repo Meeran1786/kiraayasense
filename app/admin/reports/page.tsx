@@ -40,7 +40,7 @@ export default async function AdminReportsPage() {
 
       <div className="mt-6 flex flex-col gap-4">
         {reviews.map((review) => {
-          const labels = new Map(review.questionSet.questions.map((q) => [q.key, q.label]));
+          const labels = new Map((review.questionSet?.questions ?? []).map((q) => [q.key, q.label]));
           const ownerId = review.property.claimStatus === "VERIFIED" ? review.property.claimedByUserId : null;
           return (
             <article key={review.id} className="rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
@@ -58,10 +58,16 @@ export default async function AdminReportsPage() {
                 {review.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
               </p>
               <ul className="mt-3 flex flex-col gap-1 text-sm">
+                {review.comment && (
+                  <li className="text-[var(--ks-text)]">
+                    {review.overallStars && <span className="font-semibold">{review.overallStars}★ </span>}
+                    <span className="whitespace-pre-line">{review.comment}</span>
+                  </li>
+                )}
                 {review.reasons.map((r) => (
                   <li key={r.id} className="text-[var(--ks-text-muted)]">
                     <span className="font-semibold">{r.type === "PRO" ? "Pro" : "Con"}</span>{" "}
-                    <span className="text-[var(--ks-text-faint)]">{labels.get(r.questionKey) ?? r.questionKey}:</span> {r.text}
+                    <span className="text-[var(--ks-text-faint)]">{(r.questionKey && labels.get(r.questionKey)) ?? r.questionKey ?? (r.type === "PRO" ? "Does well" : "To fix")}:</span> {r.text}
                   </li>
                 ))}
               </ul>

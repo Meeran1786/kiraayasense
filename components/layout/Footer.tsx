@@ -29,6 +29,10 @@ export function Footer() {
             {t("footer.guides")}
           </Link>{" "}
           ·{" "}
+          <Link href="/how-we-count-reviews" className="underline">
+            {t("footer.howWeCount")}
+          </Link>{" "}
+          ·{" "}
           <Link href="/about" className="underline">
             {t("footer.about")}
           </Link>

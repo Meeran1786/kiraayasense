@@ -91,6 +91,8 @@ function details(p: DbProperty) {
       reviewer_relationship: r.relationship,
       overall: r.overall,
       proof_verified: r.proofVerified,
+      comment: r.reasons.find((x) => x.type === "NOTE")?.text,
+      detail_ratings: r.ratings.map((x) => `${x.label}: ${x.value}/5`),
       helpful_votes: r.helpfulCount,
       pros: r.reasons.filter((x) => x.type === "PRO").map((x) => clip(`${x.label}: ${x.text}`, 400)),
       cons: r.reasons.filter((x) => x.type === "CON").map((x) => clip(`${x.label}: ${x.text}`, 400)),

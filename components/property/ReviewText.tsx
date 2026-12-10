@@ -46,7 +46,7 @@ export function ReviewText({ reviewId, reasons, canTranslate }: { reviewId: stri
       return;
     }
     if (!canTranslate) {
-      const text = reasons.map((r) => `${r.label}: ${r.text}`).join("\n\n");
+      const text = reasons.map((r) => (r.label ? `${r.label}: ${r.text}` : r.text)).join("\n\n");
       window.open(`https://translate.google.com/?sl=auto&tl=${target}&op=translate&text=${encodeURIComponent(text)}`, "_blank", "noopener");
       return;
     }
@@ -79,6 +79,13 @@ export function ReviewText({ reviewId, reasons, canTranslate }: { reviewId: stri
     <>
       <ul className="mt-3 flex flex-col gap-1.5" lang={show ? (showing ?? undefined) : undefined} dir="auto">
         {reasons.map((reason) => {
+          if (reason.type === "NOTE") {
+            return (
+              <li key={reason.id} className="whitespace-pre-line text-sm leading-relaxed text-[var(--ks-text)]">
+                <bdi>{show ? show.texts[reason.id] ?? reason.text : reason.text}</bdi>
+              </li>
+            );
+          }
           const Icon = reason.type === "PRO" ? ThumbsUp : ThumbsDown;
           return (
             <li key={reason.id} className="flex items-start gap-2 text-sm">

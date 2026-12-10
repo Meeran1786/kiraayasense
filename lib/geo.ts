@@ -47,6 +47,7 @@ export function topRated(results: DbProperty[], n = 3): DbProperty[] {
 }
 
 export const HOW_RATINGS_WORK =
-  "Ratings on KiraayaSense come only from signed-in reviewers who answer questions specific to the type of business. " +
-  "Each reviewer's latest visit counts once, and reviews backed by a bill, invoice or UPI payment are marked as verified. " +
-  "Points for reviewers never depend on the rating they give.";
+  "Ratings on KiraayaSense come only from signed-in reviewers, and every review is checked by a moderator first. " +
+  "A business's score is a weighted average of each reviewer's latest overall rating: reviews backed by a bill, invoice or UPI payment are marked Verified and count fully, " +
+  "and unverified reviews count for less (half, or a quarter from brand-new accounts). " +
+  "Points for reviewers never depend on the rating they give. Details: https://kiraayasense.com/how-we-count-reviews";

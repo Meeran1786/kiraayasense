@@ -550,9 +550,18 @@ model Review {
   userId     String       @db.Uuid
   status     ReviewStatus @default(PENDING_REVIEW)
 
-  relationship  Relationship
-  questionSetId String       @db.Uuid
-  isAnonymous   Boolean      @default(false)
+  // Optional since the short review (Dec 2026): a review starts as overall
+  // stars + one comment, and "how you know them" plus the question set's
+  // star taps are an optional second step (detailsAddedAt).
+  relationship  Relationship?
+  questionSetId String?       @db.Uuid
+  isAnonymous   Boolean       @default(false)
+
+  overallStars   Int? // 1–5, CHECK constraint in 0013; null on reviews written before the short form
+  comment        String? // 30–2000 chars, enforced at the API layer
+  detailsAddedAt DateTime?
+  // When the one "add proof to get Verified" push went out (lib/notify/reminder.ts).
+  proofNudgedAt  DateTime?
 
   stayStartApprox DateTime? @db.Date
   stayEndApprox   DateTime? @db.Date
@@ -566,7 +575,7 @@ model Review {
 
   property      Property            @relation(fields: [propertyId], references: [id])
   user          User                @relation(fields: [userId], references: [id])
-  questionSet   QuestionSet         @relation(fields: [questionSetId], references: [id])
+  questionSet   QuestionSet?        @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
   answers       ReviewAnswer[]
   reasons       ReviewReason[]
   media         ReviewMedia[]
@@ -628,8 +637,10 @@ model ReviewReason {
   id          String     @id @default(uuid()) @db.Uuid
   reviewId    String     @db.Uuid
   type        ReasonType
-  questionKey String // links the pro/con to one of the set's STAR questions
-  text        String // min 20 chars, enforced at the API layer (zod) + DB CHECK
+  // Links the pro/con to one of the set's STAR questions. Null for the short
+  // review's optional "does well" / "to fix" lines.
+  questionKey String?
+  text        String // min 3 chars (DB CHECK); the form asks for more
 
   review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
@@ -876,6 +887,8 @@ model BusinessClaim {
 
 enum PointKind {
   VERIFIED_REVIEW // a review approved with at least one approved proof
+  UNVERIFIED_REVIEW // a review approved without proof; replaced by VERIFIED_REVIEW if proof is approved later
+  REVIEW_DETAILS // the optional second step (detail ratings) on an approved review
   PHOTO // bonus when that review also has an approved photo
   HELPFUL_VOTE // someone marked the verified review helpful
   SIGNUP // welcome bonus, once per account

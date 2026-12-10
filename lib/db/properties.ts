@@ -4,6 +4,7 @@ import { categoryIdsForSlug } from "@/lib/db/categories";
 import { nearbyPropertyIds } from "@/lib/db/locations";
 import type { RelationshipKey } from "@/lib/relationships";
 import type { Prisma } from "@prisma/client";
+import { reviewWeight, weightedAverage } from "@/lib/reviewWeights";
 
 export type DataSourceKey = "USER" | "ADMIN" | "OSM" | "OVERTURE" | "MCA";
 
@@ -15,8 +16,9 @@ export type DataSourceKey = "USER" | "ADMIN" | "OSM" | "OVERTURE" | "MCA";
 
 export interface DbReviewReason {
   id: string;
-  type: "PRO" | "CON";
-  questionKey: string;
+  /** NOTE is the short review's comment (id "comment"), shown first without a label. */
+  type: "PRO" | "CON" | "NOTE";
+  questionKey: string | null;
   label: string;
   text: string;
 }
@@ -26,7 +28,8 @@ export interface DbReview {
   reviewerInitial: string;
   /** Set when the reviewer posted under their name and keeps a public profile. */
   reviewer: { name: string; handle: string } | null;
-  relationship: RelationshipKey;
+  /** How the reviewer knows the business; optional since the short review. */
+  relationship: RelationshipKey | null;
   postedAgo: string;
   reasons: DbReviewReason[];
   facts: { label: string; value: string }[];
@@ -34,6 +37,8 @@ export interface DbReview {
   /** Approved photos attached to this review. */
   photoUrls: string[];
   proofVerified: boolean;
+  /** The optional detail ratings, e.g. { label: "Safety", value: 5 }. */
+  ratings: { label: string; value: number }[];
   /** This review earned reward points; shown as a disclosure label. */
   rewarded: boolean;
   helpfulCount: number;
@@ -70,9 +75,12 @@ export interface DbProperty {
   ownerVerified: boolean;
   approxRentMin: number | null;
   approxRentMax: number | null;
+  /** Weighted average of each reviewer's latest overall rating; see lib/reviewWeights.ts. */
   overallRating: number;
   approvedReviewCount: number;
   verifiedProofCount: number;
+  /** approvedReviewCount - verifiedProofCount. */
+  unverifiedCount: number;
   metrics: DbMetric[];
   heroTone: string;
   /** Approved review photos, newest first (at most 12). The first is the cover. */
@@ -91,7 +99,7 @@ const propertyInclude = {
       media: true,
       proofs: true,
       ownerResponse: true,
-      user: true,
+      user: { include: { _count: { select: { reviews: { where: { status: "APPROVED" as const } } } } } },
       questionSet: { include: { questions: true } },
       pointEvents: { where: { kind: "VERIFIED_REVIEW" as const }, select: { id: true } },
       _count: { select: { helpfulVotes: true } },
@@ -146,6 +154,7 @@ function formatFact(answer: PropertyWithRelations["reviews"][number]["answers"][
 
 function hydrateProperty(p: PropertyWithRelations): DbProperty {
   const totals = new Map<string, { label: string; order: number; sum: number; count: number }>();
+  const scored: { stars: number; weight: number }[] = [];
 
   // Reviews come newest first. A reviewer's first one here is their latest
   // visit: only that one counts toward the rating; older visits are shown
@@ -155,12 +164,14 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     const isLatest = !latestSeen.has(review.userId);
     latestSeen.add(review.userId);
     const stars: number[] = [];
-    const labels = new Map(review.questionSet.questions.map((q) => [q.key, q.label]));
+    const ratings: DbReview["ratings"] = [];
+    const labels = new Map((review.questionSet?.questions ?? []).map((q) => [q.key, q.label]));
     const facts: DbReview["facts"] = [];
 
     for (const answer of review.answers) {
       if (answer.starValue !== null) {
         stars.push(answer.starValue);
+        ratings.push({ label: answer.question.label, value: answer.starValue });
         if (!isLatest) continue;
         const entry = totals.get(answer.questionKey) ?? {
           label: answer.question.label,
@@ -178,6 +189,30 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
       if (value !== null && answer.questionKey !== "MONTHLY_RENT") facts.push({ label: answer.question.label, value });
     }
 
+    const verified = review.proofs.some((proof) => proof.status === "APPROVED");
+    // Short reviews carry their own overall stars; older ones use the mean
+    // of their star answers.
+    const overall = review.overallStars ?? (stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null);
+    if (isLatest && overall !== null) {
+      scored.push({
+        stars: overall,
+        weight: reviewWeight({
+          verified,
+          approvedReviewsByUser: review.user._count.reviews,
+          accountCreatedAt: review.user.createdAt,
+          reviewCreatedAt: review.createdAt,
+        }),
+      });
+    }
+    const reasons: DbReviewReason[] = review.reasons.map((r) => ({
+      id: r.id,
+      type: r.type as "PRO" | "CON",
+      questionKey: r.questionKey,
+      label: r.questionKey ? labels.get(r.questionKey) ?? r.questionKey : r.type === "PRO" ? "Does well" : "To fix",
+      text: r.text,
+    }));
+    if (review.comment) reasons.unshift({ id: "comment", type: "NOTE", questionKey: null, label: "", text: review.comment });
+
     return {
       id: review.id,
       reviewerInitial: review.isAnonymous ? "?" : (review.user.displayName?.trim().charAt(0) || "?").toUpperCase(),
@@ -185,22 +220,17 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
         !review.isAnonymous && review.user.profileVisibility === "PUBLIC" && review.user.handle
           ? { name: review.user.displayName, handle: review.user.handle }
           : null,
-      relationship: review.relationship as RelationshipKey,
+      relationship: (review.relationship as RelationshipKey | null) ?? null,
       postedAgo: timeAgo(review.createdAt),
-      reasons: review.reasons.map((r) => ({
-        id: r.id,
-        type: r.type as "PRO" | "CON",
-        questionKey: r.questionKey,
-        label: labels.get(r.questionKey) ?? r.questionKey,
-        text: r.text,
-      })),
+      reasons,
       facts,
       mediaCount: review.media.length,
       photoUrls: review.media.filter((m) => m.kind === "PHOTO" && m.status === "APPROVED").map((m) => mediaUrl(m.storageKey)).filter((u): u is string => !!u),
-      proofVerified: review.proofs.some((proof) => proof.status === "APPROVED"),
+      proofVerified: verified,
+      ratings,
       rewarded: review.pointEvents.length > 0,
       helpfulCount: review._count.helpfulVotes,
-      overall: stars.length ? round1(stars.reduce((a, b) => a + b, 0) / stars.length) : null,
+      overall: overall === null ? null : round1(overall),
       postedOn: review.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
       postedAt: review.createdAt.toISOString().slice(0, 10),
       createdAt: review.createdAt.toISOString(),
@@ -223,14 +253,16 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     }
   }
   const raters = latestSeen.size;
-  const verifiedRaters = new Set(p.reviews.filter((r) => r.proofs.some((x) => x.status === "APPROVED")).map((r) => r.userId)).size;
+  // Counted on each reviewer's latest visit, like the score.
+  const latestByUser = new Map<string, (typeof p.reviews)[number]>();
+  for (const r of p.reviews) if (!latestByUser.has(r.userId)) latestByUser.set(r.userId, r);
+  const verifiedRaters = Array.from(latestByUser.values()).filter((r) => r.proofs.some((x) => x.status === "APPROVED")).length;
 
   const metrics: DbMetric[] = Array.from(totals.entries())
     .map(([key, t]) => ({ key, label: t.label, order: t.order, average: round1(t.sum / t.count), count: t.count }))
     .sort((a, b) => b.count - a.count || a.order - b.order);
 
-  const overallRating =
-    metrics.length > 0 ? round1(metrics.reduce((a, m) => a + m.average, 0) / metrics.length) : 0;
+  const overallRating = round1(weightedAverage(scored));
 
   return {
     id: p.id,
@@ -252,6 +284,7 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     overallRating,
     approvedReviewCount: raters,
     verifiedProofCount: verifiedRaters,
+    unverifiedCount: raters - verifiedRaters,
     metrics,
     heroTone: heroToneFor(p.name),
     photos: all.flatMap((r) => r.photoUrls).slice(0, 12),
