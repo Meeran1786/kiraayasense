@@ -1,5 +1,6 @@
 import "server-only";
 import { VALID_NAME_WHERE } from "@/lib/businessName";
+import { isAllowlistedLanding } from "@/lib/seoIndex";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/site";
 import { GUIDES } from "@/lib/guides";
@@ -40,7 +41,7 @@ export function sitemapIndex(files: string[]): string {
 const INDEXABLE_BUSINESS: Prisma.PropertyWhereInput = {
   status: "APPROVED",
   ...VALID_NAME_WHERE,
-  OR: [{ reviews: { some: { status: "APPROVED" } } }, { claimStatus: "VERIFIED" }],
+  reviews: { some: { status: "APPROVED" } },
 };
 
 export async function sitemapFiles(): Promise<string[]> {
@@ -54,42 +55,61 @@ export const MIN_CITY_PAGE_LISTINGS = 3;
 
 /**
  * Category pages (/search?category=…) and category-in-city pages
- * (/search?category=…&city=…) that have published listings. Empty ones are
- * left out: Google reports an empty results page as a soft 404, and the page
- * itself is noindex until something is listed (app/search/page.tsx).
+ * (/search?category=…&city=…) that are indexable: something on them has a
+ * review, or they are launch pages on the allowlist with listings. Others are
+ * noindex (app/search/page.tsx) and left out here.
  */
 async function categoryUrls(): Promise<SitemapUrl[]> {
-  const [categories, groups] = await Promise.all([
+  const live = { status: "APPROVED" as const, ...VALID_NAME_WHERE };
+  const [categories, groups, reviewedGroups] = await Promise.all([
     prisma.category.findMany({
       where: { isActive: true },
       select: { id: true, slug: true, parentId: true },
       orderBy: { sortOrder: "asc" },
     }),
-    prisma.property.groupBy({ by: ["categoryId", "district"], where: { status: "APPROVED" }, _count: { _all: true } }),
+    prisma.property.groupBy({ by: ["categoryId", "district"], where: live, _count: { _all: true } }),
+    prisma.property.groupBy({
+      by: ["categoryId", "district"],
+      where: { ...live, reviews: { some: { status: "APPROVED" } } },
+      _count: { _all: true },
+    }),
   ]);
   const byId = new Map(categories.map((c) => [c.id, c]));
+  const topSlug = (c: { slug: string; parentId: string | null }) => (c.parentId ? byId.get(c.parentId)?.slug ?? c.slug : c.slug);
   // slug -> district -> listings, counting a sub-category's listings for its parent too.
-  const counts = new Map<string, Map<string, number>>();
-  const add = (slug: string, district: string, n: number) => {
-    const cities = counts.get(slug) ?? new Map<string, number>();
-    cities.set(district, (cities.get(district) ?? 0) + n);
-    counts.set(slug, cities);
+  const tally = (rows: typeof groups) => {
+    const counts = new Map<string, Map<string, number>>();
+    const add = (slug: string, district: string, n: number) => {
+      const cities = counts.get(slug) ?? new Map<string, number>();
+      cities.set(district, (cities.get(district) ?? 0) + n);
+      counts.set(slug, cities);
+    };
+    for (const g of rows) {
+      const c = byId.get(g.categoryId);
+      if (!c) continue;
+      add(c.slug, g.district, g._count._all);
+      const parent = c.parentId ? byId.get(c.parentId) : undefined;
+      if (parent) add(parent.slug, g.district, g._count._all);
+    }
+    return counts;
   };
-  for (const g of groups) {
-    const c = byId.get(g.categoryId);
-    if (!c) continue;
-    add(c.slug, g.district, g._count._all);
-    const parent = c.parentId ? byId.get(c.parentId) : undefined;
-    if (parent) add(parent.slug, g.district, g._count._all);
-  }
+  const counts = tally(groups);
+  const reviewed = tally(reviewedGroups);
+  const sum = (m?: Map<string, number>) => Array.from(m?.values() ?? []).reduce((a, b) => a + b, 0);
+
+  // Same rule as app/search/page.tsx: a page is listed once something on it
+  // has a review, or when it is on the launch allowlist (lib/seoIndex.ts).
   const urls: SitemapUrl[] = [];
   for (const c of categories) {
     const cities = counts.get(c.slug);
     if (!cities) continue;
     const slug = encodeURIComponent(c.slug);
-    urls.push({ path: `/search?category=${slug}` });
+    const top = topSlug(c);
+    if (sum(reviewed.get(c.slug)) > 0 || isAllowlistedLanding(top, undefined, undefined)) urls.push({ path: `/search?category=${slug}` });
     for (const [district, n] of Array.from(cities.entries()).sort()) {
-      if (n >= MIN_CITY_PAGE_LISTINGS) urls.push({ path: `/search?category=${slug}&city=${encodeURIComponent(district)}` });
+      const hasReview = (reviewed.get(c.slug)?.get(district) ?? 0) > 0;
+      const launch = isAllowlistedLanding(top, district, undefined) && n >= MIN_CITY_PAGE_LISTINGS;
+      if (hasReview || launch) urls.push({ path: `/search?category=${slug}&city=${encodeURIComponent(district)}` });
     }
   }
   return urls;

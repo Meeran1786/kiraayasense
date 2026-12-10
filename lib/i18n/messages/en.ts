@@ -334,6 +334,11 @@ const en = {
   "compare.noData": "No data",
   "compare.noReviews": "No reviews yet",
   "compare.footnote": "A dash means no reviewer has rated that yet. Scores come only from approved reviews.",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "Flagship",
+  "home.flagshipBody": "PGs, rentals, hostels and co-living. Check deposit refunds, food, safety and the owner before you pay rent.",
+  "home.flagshipCity": "PGs in {city}",
 };
 
 export type Messages = typeof en;

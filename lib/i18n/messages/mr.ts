@@ -287,6 +287,11 @@ const mr: Partial<Messages> = {
   "compare.noData": "डेटा नाही",
   "compare.noReviews": "अजून रिव्ह्यू नाहीत",
   "compare.footnote": "डॅश म्हणजे अजून कोणीही याला रेटिंग दिलेले नाही. स्कोअर फक्त मंजूर रिव्ह्यूमधून येतात.",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "प्रमुख",
+  "home.flagshipBody": "PG, भाड्याची घरे, हॉस्टेल आणि को-लिव्हिंग. भाडे भरण्यापूर्वी डिपॉझिट परतावा, जेवण, सुरक्षितता आणि मालकाबद्दल जाणून घ्या.",
+  "home.flagshipCity": "{city} मधील PG",
 };
 
 export default mr;

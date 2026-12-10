@@ -287,6 +287,11 @@ const ur: Partial<Messages> = {
   "compare.noData": "کوئی ڈیٹا نہیں",
   "compare.noReviews": "ابھی کوئی ریویو نہیں",
   "compare.footnote": "ڈیش کا مطلب ہے کہ ابھی کسی نے اسے ریٹ نہیں کیا۔ اسکور صرف منظور شدہ ریویوز سے آتے ہیں۔",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "نمایاں",
+  "home.flagshipBody": "PG، کرائے کے گھر، ہاسٹل اور کو-لِونگ۔ کرایہ دینے سے پہلے ڈپازٹ کی واپسی، کھانا، حفاظت اور مالک کے بارے میں جانیں۔",
+  "home.flagshipCity": "{city} میں PG",
 };
 
 export default ur;

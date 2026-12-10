@@ -45,9 +45,9 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     alternates: { canonical: `/property/${p.id}` },
     // Listings nobody has reviewed yet look alike to search engines, and
     // 3 lakh+ of them made Google judge the whole site as thin. They stay open
-    // to visitors and come back to search after their first approved review
-    // (or once an owner verifies them). Same rule as lib/sitemap.ts.
-    robots: p.approvedReviewCount > 0 || p.ownerVerified ? undefined : { index: false, follow: true },
+    // to visitors and switch to "index, follow" by themselves with their first
+    // approved review. Same rule as lib/sitemap.ts (see lib/seoIndex.ts).
+    robots: p.approvedReviewCount > 0 ? { index: true, follow: true } : { index: false, follow: true },
     // A page's openGraph replaces the layout's whole, so the image is repeated here.
     openGraph: { title, description, url: `/property/${p.id}`, type: "website", siteName: SITE_NAME, locale: "en_IN", images: [SHARE_IMAGE] },
   };
@@ -123,11 +123,14 @@ export default async function PropertyDetailPage({
 
   return (
     <main style={{ background: brand.navy, minHeight: "100vh" }}>
-      <script
-        type="application/ld+json"
-        // "<" is escaped so a business name can't close the script tag.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(property)).replace(/</g, "\\u003c") }}
-      />
+      {/* LocalBusiness + AggregateRating + Review data only once there is a review to describe. */}
+      {property.approvedReviewCount > 0 && (
+        <script
+          type="application/ld+json"
+          // "<" is escaped so a business name can't close the script tag.
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(property)).replace(/</g, "\\u003c") }}
+        />
+      )}
       <PropertyThumb tone={property.heroTone} name={property.name} src={property.photos[0]} housing={property.isHousing} className="h-56 w-full sm:h-72" />
       {property.photos.length > 1 && (
         <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pt-3 sm:px-6">

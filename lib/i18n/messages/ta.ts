@@ -287,6 +287,11 @@ const ta: Partial<Messages> = {
   "compare.noData": "தரவு இல்லை",
   "compare.noReviews": "இன்னும் ரிவ்யூக்கள் இல்லை",
   "compare.footnote": "கோடு என்றால் இன்னும் யாரும் இதை மதிப்பிடவில்லை. மதிப்பெண்கள் அங்கீகரிக்கப்பட்ட ரிவ்யூக்களில் இருந்து மட்டுமே வருகின்றன.",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "முதன்மை",
+  "home.flagshipBody": "PG-கள், வாடகை வீடுகள், விடுதிகள் மற்றும் கோ-லிவிங். வாடகை செலுத்தும் முன் டெபாசிட் திருப்பம், உணவு, பாதுகாப்பு மற்றும் உரிமையாளர் பற்றி அறியுங்கள்.",
+  "home.flagshipCity": "{city}-ல் PG-கள்",
 };
 
 export default ta;
