@@ -292,6 +292,16 @@ const ur: Partial<Messages> = {
   "home.flagshipBadge": "نمایاں",
   "home.flagshipBody": "PG، کرائے کے گھر، ہاسٹل اور کو-لِونگ۔ کرایہ دینے سے پہلے ڈپازٹ کی واپسی، کھانا، حفاظت اور مالک کے بارے میں جانیں۔",
   "home.flagshipCity": "{city} میں PG",
+
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "خوش آمدید! آپ KiraayaSense پر کس لیے آئے ہیں؟",
+  "start.body": "ایک چنیں تاکہ ہم آپ کو صحیح چیزیں پہلے دکھا سکیں۔",
+  "start.reviewer": "میں ریویو لکھنے آیا/آئی ہوں",
+  "start.reviewerHint": "سچی ریٹنگ دیکھیں، اپنا تجربہ شیئر کریں اور تصدیق شدہ ریویو پر پوائنٹس کمائیں۔",
+  "start.business": "میرا اپنا کاروبار ہے",
+  "start.businessHint": "اپنی لسٹنگ کلیم کریں، ریویو کا جواب دیں اور اپنے گاہکوں کو ریویو کی دعوت دیں۔",
+  "start.switchHint": "آپ اسے کبھی بھی اوپر دیے گئے Customer | Business سوئچ سے بدل سکتے ہیں۔",
+  "start.later": "بعد میں طے کریں",
 };
 
 export default ur;

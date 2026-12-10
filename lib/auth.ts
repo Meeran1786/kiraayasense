@@ -139,6 +139,9 @@ export const authOptions: AuthOptions = {
         token.uid = dbUser.id;
         token.role = dbUser.role;
         token.status = dbUser.status;
+        // New accounts are asked once whether they are here to review or as
+        // a business (components/auth/StartModeQuestion.tsx).
+        token.needsStartMode = !dbUser.startMode;
         token.name = dbUser.displayName;
         token.picture = dbUser.avatarStorageKey ?? token.picture;
         // "Last active" on the admin Team page; written at most once an hour.
@@ -154,6 +157,7 @@ export const authOptions: AuthOptions = {
         session.user.id = (token.uid as string) ?? "";
         session.user.role = (token.role as string) ?? "USER";
         session.user.status = (token.status as string) ?? "ACTIVE";
+        session.user.needsStartMode = token.needsStartMode === true;
       }
       return session;
     },

@@ -292,6 +292,16 @@ const mr: Partial<Messages> = {
   "home.flagshipBadge": "प्रमुख",
   "home.flagshipBody": "PG, भाड्याची घरे, हॉस्टेल आणि को-लिव्हिंग. भाडे भरण्यापूर्वी डिपॉझिट परतावा, जेवण, सुरक्षितता आणि मालकाबद्दल जाणून घ्या.",
   "home.flagshipCity": "{city} मधील PG",
+
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "स्वागत आहे! तुम्ही KiraayaSense वर कशासाठी आला आहात?",
+  "start.body": "एक निवडा, म्हणजे आम्ही योग्य गोष्टी आधी दाखवू.",
+  "start.reviewer": "मी परीक्षणे लिहायला आलो/आले आहे",
+  "start.reviewerHint": "खरी रेटिंग पाहा, तुमचा अनुभव सांगा आणि पडताळलेल्या परीक्षणांवर पॉइंट मिळवा.",
+  "start.business": "माझा स्वतःचा व्यवसाय आहे",
+  "start.businessHint": "तुमची लिस्टिंग क्लेम करा, परीक्षणांना उत्तर द्या आणि ग्राहकांना परीक्षण लिहायला आमंत्रित करा.",
+  "start.switchHint": "वरच्या Customer | Business स्विचने तुम्ही हे कधीही बदलू शकता.",
+  "start.later": "नंतर ठरवा",
 };
 
 export default mr;

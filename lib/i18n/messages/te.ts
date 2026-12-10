@@ -292,6 +292,16 @@ const te: Partial<Messages> = {
   "home.flagshipBadge": "ప్రధానమైనది",
   "home.flagshipBody": "PGలు, అద్దె ఇళ్లు, హాస్టళ్లు మరియు కో-లివింగ్. అద్దె చెల్లించే ముందు డిపాజిట్ వాపసు, భోజనం, భద్రత మరియు యజమాని గురించి తెలుసుకోండి.",
   "home.flagshipCity": "{city}లో PGలు",
+
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "స్వాగతం! మీరు KiraayaSense కి ఎందుకు వచ్చారు?",
+  "start.body": "సరైనవి ముందుగా చూపించేందుకు ఒకటి ఎంచుకోండి.",
+  "start.reviewer": "నేను రివ్యూలు రాయడానికి వచ్చాను",
+  "start.reviewerHint": "నిజాయితీ రేటింగ్‌లు చూడండి, మీ అనుభవాన్ని పంచుకోండి, ధృవీకరించిన రివ్యూలకు పాయింట్లు పొందండి.",
+  "start.business": "నాకు సొంత వ్యాపారం ఉంది",
+  "start.businessHint": "మీ లిస్టింగ్‌ను క్లెయిమ్ చేయండి, రివ్యూలకు జవాబివ్వండి, కస్టమర్లను రివ్యూ రాయమని ఆహ్వానించండి.",
+  "start.switchHint": "పైన ఉన్న Customer | Business స్విచ్‌తో దీన్ని ఎప్పుడైనా మార్చవచ్చు.",
+  "start.later": "తర్వాత నిర్ణయిస్తాను",
 };
 
 export default te;

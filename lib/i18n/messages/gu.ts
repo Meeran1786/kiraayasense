@@ -292,6 +292,16 @@ const gu: Partial<Messages> = {
   "home.flagshipBadge": "મુખ્ય",
   "home.flagshipBody": "PG, ભાડાનાં ઘરો, હૉસ્ટેલ અને કો-લિવિંગ. ભાડું ચૂકવતાં પહેલાં ડિપોઝિટ પરત, ભોજન, સલામતી અને માલિક વિશે જાણો.",
   "home.flagshipCity": "{city} માં PG",
+
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "સ્વાગત છે! તમે KiraayaSense પર શા માટે આવ્યા છો?",
+  "start.body": "એક પસંદ કરો, જેથી અમે તમને યોગ્ય વસ્તુઓ પહેલા બતાવી શકીએ.",
+  "start.reviewer": "હું રિવ્યૂ લખવા આવ્યો/આવી છું",
+  "start.reviewerHint": "સાચા રેટિંગ જુઓ, તમારો અનુભવ શેર કરો અને ચકાસાયેલા રિવ્યૂ પર પોઇન્ટ મેળવો.",
+  "start.business": "મારો પોતાનો વ્યવસાય છે",
+  "start.businessHint": "તમારી લિસ્ટિંગ ક્લેમ કરો, રિવ્યૂના જવાબ આપો અને ગ્રાહકોને રિવ્યૂ માટે આમંત્રિત કરો.",
+  "start.switchHint": "ઉપરના Customer | Business સ્વિચથી તમે આ ક્યારેય પણ બદલી શકો છો.",
+  "start.later": "પછી નક્કી કરીશ",
 };
 
 export default gu;

@@ -9,6 +9,7 @@ declare module "next-auth" {
       id: string;
       role: string;
       status: string;
+      needsStartMode?: boolean;
     } & DefaultSession["user"];
   }
 }
@@ -18,5 +19,6 @@ declare module "next-auth/jwt" {
     uid?: string;
     role?: string;
     status?: string;
+    needsStartMode?: boolean;
   }
 }

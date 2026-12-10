@@ -19,6 +19,8 @@ export interface AppUser {
   avatarUrl?: string | null;
   role: string;
   authProvider: "GOOGLE";
+  /** True until a new account answers "write reviews / own a business". */
+  needsStartMode: boolean;
 }
 
 interface AuthContextValue {
@@ -26,12 +28,14 @@ interface AuthContextValue {
   loading: boolean;
   signInWithGoogle: (callbackUrl?: string) => void;
   signOut: () => void;
+  /** Re-reads the session from the server (after a profile change). */
+  refresh: () => Promise<unknown>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function AuthContextBridge({ children }: { children: ReactNode }) {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession();
 
   const signInWithGoogle = useCallback((callbackUrl?: string) => {
     // Real OAuth redirect — the browser leaves the page and comes back with
@@ -54,14 +58,15 @@ function AuthContextBridge({ children }: { children: ReactNode }) {
         avatarUrl: session.user.image,
         role: session.user.role,
         authProvider: "GOOGLE",
+        needsStartMode: session.user.needsStartMode === true,
       };
     }
     return null;
   }, [session]);
 
   const value = useMemo(
-    () => ({ user, loading: status === "loading", signInWithGoogle, signOut }),
-    [user, status, signInWithGoogle, signOut]
+    () => ({ user, loading: status === "loading", signInWithGoogle, signOut, refresh: update }),
+    [user, status, signInWithGoogle, signOut, update]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
