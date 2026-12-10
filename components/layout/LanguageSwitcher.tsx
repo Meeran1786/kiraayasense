@@ -30,7 +30,7 @@ export function LanguageSwitcher() {
       <select
         value={t.locale}
         onChange={(e) => choose(e.target.value)}
-        className="max-w-[5.5rem] cursor-pointer bg-transparent text-xs text-[var(--ks-text)] focus:outline-none"
+        className="max-w-[4.5rem] cursor-pointer sm:max-w-[5.5rem] bg-transparent text-xs text-[var(--ks-text)] focus:outline-none"
       >
         {LOCALES.map((l) => (
           <option key={l.code} value={l.code} lang={l.code} title={l.english} className="bg-[var(--ks-bg-elevated)]">

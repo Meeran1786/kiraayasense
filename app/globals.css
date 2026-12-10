@@ -29,6 +29,7 @@
   --ks-coral: oklch(72% 0.19 25);
   --ks-magenta: oklch(65% 0.20 340);
   --ks-success: oklch(70% 0.19 150);
+  --ks-verified: oklch(74% 0.16 162); /* emerald: the Verified via Bill / UPI shield */
   --ks-danger: oklch(62% 0.21 25);
   --ks-warn: oklch(80% 0.15 85);
 }
@@ -50,6 +51,7 @@
   --ks-coral: oklch(58% 0.18 25);
   --ks-magenta: oklch(50% 0.19 340);
   --ks-success: oklch(50% 0.15 150);
+  --ks-verified: oklch(52% 0.13 162);
   --ks-danger: oklch(52% 0.2 25);
   --ks-warn: oklch(62% 0.15 85);
 }

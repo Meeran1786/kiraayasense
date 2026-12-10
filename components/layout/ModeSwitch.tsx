@@ -39,7 +39,8 @@ export function ModeSwitch({ size = "sm" }: { size?: "sm" | "lg" }) {
       role="radiogroup"
       aria-label={t("mode.label")}
       className={`flex shrink-0 items-center rounded-full border p-0.5 ${lg ? "w-full max-w-sm" : ""}`}
-      style={{ borderColor: "var(--ks-border-strong)" }}
+      // A filled track, unlike the plain text links, so it reads as a switch.
+      style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-elevated-2)" }}
     >
       {options.map(({ value, label, icon: Icon }) => {
         const active = mode === value;
@@ -56,7 +57,11 @@ export function ModeSwitch({ size = "sm" }: { size?: "sm" | "lg" }) {
             }`}
             style={
               active
-                ? { background: value === "business" ? "var(--ks-coral)" : "var(--ks-text)", color: "var(--ks-bg)" }
+                ? {
+                    background: value === "business" ? "var(--ks-coral)" : "var(--ks-text)",
+                    color: "var(--ks-bg)",
+                    boxShadow: "0 1px 2px rgb(0 0 0 / 0.25)",
+                  }
                 : { color: "var(--ks-text-muted)" }
             }
           >

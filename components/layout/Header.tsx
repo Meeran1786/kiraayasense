@@ -41,7 +41,7 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
         className="sticky top-0 z-40 border-b print:hidden"
         style={{ background: brand.navy, borderColor: "var(--ks-border-soft)" }}
       >
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6">
           <Link href={business ? "/owner" : "/"} className="shrink-0 text-lg font-bold tracking-tight">
             <span style={{ color: brand.white }}>Kiraaya</span>
             <span
@@ -91,12 +91,13 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
             ))}
           </nav>
 
-          <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            {/* Customer / Business switch, like the theme toggle (components/layout/ModeSwitch.tsx). */}
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            {/* Customer / Business is a mode, not a page: it sits apart from the
+                links, behind a divider, as a filled segmented switch. */}
+            <span aria-hidden className="hidden h-6 border-s lg:block" style={{ borderColor: "var(--ks-border-strong)" }} />
             <ModeSwitch />
-            <div className="hidden sm:block">
-              <LanguageSwitcher />
-            </div>
+            {/* The only language picker in the header, on every screen size. */}
+            <LanguageSwitcher />
             <ThemeToggle />
             {user ? (
               <div className="flex items-center gap-2">
@@ -140,7 +141,7 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
                 style={{ background: brandGradient }}
               >
                 <UserCircle2 size={14} />
-                {t("nav.signIn")}
+                <span className="hidden min-[400px]:inline">{t("nav.signIn")}</span>
               </button>
             )}
           </div>
@@ -178,29 +179,20 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
           </nav>
         )}
 
-        {/* Mobile search row. On the home page only the phone language picker remains. */}
-        <form
-          onSubmit={handleSearch}
-          className={`flex items-center gap-2 border-t px-4 py-2 ${showSearch ? "md:hidden" : "justify-end sm:hidden"}`}
-          style={{ borderColor: "var(--ks-border-soft)" }}
-        >
-          <div
-            className={`flex-1 items-center gap-2 rounded-full border px-3 py-1.5 ${showSearch ? "flex" : "hidden"}`}
-            style={{ borderColor: "var(--ks-border-strong)" }}
-          >
-            <Search size={15} className="text-[var(--ks-text-muted)]" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t("nav.searchShort")}
-              className="w-full bg-transparent text-sm text-[var(--ks-text)] placeholder:text-[var(--ks-text-faint)] focus:outline-none"
-            />
-          </div>
-          {/* On phones the language picker sits here; the top row has no room for it. */}
-          <div className="sm:hidden">
-            <LanguageSwitcher />
-          </div>
-        </form>
+        {/* Mobile search row (not on the home page, which has its own big search). */}
+        {showSearch && (
+          <form onSubmit={handleSearch} className="flex items-center gap-2 border-t px-4 py-2 md:hidden" style={{ borderColor: "var(--ks-border-soft)" }}>
+            <div className="flex flex-1 items-center gap-2 rounded-full border px-3 py-1.5" style={{ borderColor: "var(--ks-border-strong)" }}>
+              <Search size={15} className="text-[var(--ks-text-muted)]" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={t("nav.searchShort")}
+                className="w-full bg-transparent text-sm text-[var(--ks-text)] placeholder:text-[var(--ks-text-faint)] focus:outline-none"
+              />
+            </div>
+          </form>
+        )}
       </header>
 
       <SignInModal isOpen={signInOpen} onClose={() => setSignInOpen(false)} onSignedIn={() => setSignInOpen(false)} />

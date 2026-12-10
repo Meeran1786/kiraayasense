@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { MapPin, IndianRupee, Globe } from "lucide-react";
 import { getPropertyById } from "@/lib/db/properties";
 import { relationshipsForCategory } from "@/lib/db/categories";
+import { VerifiedBadge } from "@/components/property/VerifiedBadge";
 import { PropertyThumb } from "@/components/property/PropertyThumb";
 import { RatingBadge } from "@/components/property/RatingBadge";
 import { CategoryBreakdown } from "@/components/property/CategoryBreakdown";
@@ -124,7 +125,7 @@ export default async function PropertyDetailPage({
         // "<" is escaped so a business name can't close the script tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(property)).replace(/</g, "\\u003c") }}
       />
-      <PropertyThumb tone={property.heroTone} name={property.name} src={property.photos[0]} className="h-56 w-full sm:h-72" />
+      <PropertyThumb tone={property.heroTone} name={property.name} src={property.photos[0]} housing={property.isHousing} className="h-56 w-full sm:h-72" />
       {property.photos.length > 1 && (
         <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pt-3 sm:px-6">
           {property.photos.slice(1).map((url) => (
@@ -168,7 +169,8 @@ export default async function PropertyDetailPage({
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {property.verifiedProofCount > 0 && <VerifiedBadge count={property.verifiedProofCount} size="md" />}
                 <ShareButton name={property.name} url={`${SITE_URL}/property/${property.id}`} />
                 <RatingBadge rating={property.overallRating} size="lg" />
               </div>
