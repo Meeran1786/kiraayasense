@@ -6,6 +6,7 @@ import { locationOptions } from "@/lib/db/locations";
 import { HOW_RATINGS_WORK, topRated } from "@/lib/geo";
 import { SITE_URL } from "@/lib/site";
 import { getCategoryTree } from "@/lib/db/categories";
+import { isAllowlistedLanding } from "@/lib/seoIndex";
 import { PropertyCard } from "@/components/property/PropertyCard";
 import { PenLine, Search } from "lucide-react";
 import { FilterSidebar } from "@/components/search/FilterSidebar";
@@ -69,6 +70,12 @@ function canonicalSearchPath(category?: string, state?: string, city?: string) {
   return parts.length ? `/search?${parts.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : "/search";
 }
 
+/** The top-level category slug a category or sub-category belongs to. */
+async function topCategorySlug(slug: string): Promise<string | undefined> {
+  const tree = await getCategoryTree();
+  return tree.find((t) => t.slug === slug || t.children.some((c) => c.slug === slug))?.slug;
+}
+
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const { category, place } = await describe(searchParams);
   // Category and city pages are worth indexing; free-text, rating, locality
@@ -77,10 +84,16 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
   const filtersOnly =
     !searchParams.q && !searchParams.minRating && !searchParams.sort && !searchParams.locality && !searchParams.lat &&
     !searchParams.verified && !searchParams.reviewed && !searchParams.review;
+  // A landing page is indexed once a listing on it has a review, or when it
+  // is on the launch allowlist (Housing & stays in the launch cities) and
+  // lists something. Same rule as lib/sitemap.ts.
+  const scope = { category: category?.slug, state: searchParams.state, city: searchParams.city };
+  const topCategory = category ? (await topCategorySlug(category.slug)) : undefined;
   const indexable =
     filtersOnly &&
     (!searchParams.category || !!category) &&
-    (await countListings({ category: category?.slug, state: searchParams.state, city: searchParams.city })) > 0;
+    ((await countListings(scope, true)) > 0 ||
+      (isAllowlistedLanding(topCategory, searchParams.city, searchParams.state) && (await countListings(scope)) > 0));
   const where = ` ${place || "in India"}`;
   const title = category
     ? `${category.name}${where} — reviews and ratings | KiraayaSense`
@@ -232,6 +245,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                     </div>
                   ))}
                 </dl>
+                {/* Structured data only once a listing here has a review (Phase 4 rule). */}
+                {results.some((p) => p.approvedReviewCount > 0) && (
                 <script
                   type="application/ld+json"
                   // "<" is escaped so a business name can't close the script tag.
@@ -244,6 +259,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                     }).replace(/</g, "\\u003c"),
                   }}
                 />
+                )}
               </section>
             )}
             {results.length > 0 && (

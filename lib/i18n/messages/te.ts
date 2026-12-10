@@ -287,6 +287,11 @@ const te: Partial<Messages> = {
   "compare.noData": "డేటా లేదు",
   "compare.noReviews": "ఇంకా రివ్యూలు లేవు",
   "compare.footnote": "డాష్ అంటే ఇంకా ఎవరూ దీనికి రేటింగ్ ఇవ్వలేదు. స్కోర్లు ఆమోదించిన రివ్యూల నుండి మాత్రమే వస్తాయి.",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "ప్రధానమైనది",
+  "home.flagshipBody": "PGలు, అద్దె ఇళ్లు, హాస్టళ్లు మరియు కో-లివింగ్. అద్దె చెల్లించే ముందు డిపాజిట్ వాపసు, భోజనం, భద్రత మరియు యజమాని గురించి తెలుసుకోండి.",
+  "home.flagshipCity": "{city}లో PGలు",
 };
 
 export default te;

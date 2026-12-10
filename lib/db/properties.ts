@@ -360,8 +360,13 @@ export const SEARCH_SORTS: SearchSort[] = ["rating_desc", "review_count_desc", "
  * Published listings on a category / state / city page. Used to keep empty
  * pages out of search results, where Google reports them as soft 404s.
  */
-export async function countListings(filters: Pick<SearchFilters, "category" | "state" | "city">): Promise<number> {
-  const where: Prisma.PropertyWhereInput = { status: "APPROVED" };
+export async function countListings(
+  filters: Pick<SearchFilters, "category" | "state" | "city">,
+  /** Only listings with at least one approved review (for the noindex rule). */
+  reviewedOnly = false
+): Promise<number> {
+  const where: Prisma.PropertyWhereInput = { status: "APPROVED", ...VALID_NAME_WHERE };
+  if (reviewedOnly) where.reviews = { some: { status: "APPROVED" } };
   if (filters.category) where.categoryId = { in: await categoryIdsForSlug(filters.category) };
   if (filters.state) where.state = filters.state;
   if (filters.city) where.district = filters.city;

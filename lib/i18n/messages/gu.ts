@@ -287,6 +287,11 @@ const gu: Partial<Messages> = {
   "compare.noData": "ડેટા નથી",
   "compare.noReviews": "હજુ કોઈ રિવ્યૂ નથી",
   "compare.footnote": "ડૅશનો અર્થ છે કે હજુ કોઈએ આને રેટ કર્યું નથી. સ્કોર ફક્ત મંજૂર રિવ્યૂમાંથી આવે છે.",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "મુખ્ય",
+  "home.flagshipBody": "PG, ભાડાનાં ઘરો, હૉસ્ટેલ અને કો-લિવિંગ. ભાડું ચૂકવતાં પહેલાં ડિપોઝિટ પરત, ભોજન, સલામતી અને માલિક વિશે જાણો.",
+  "home.flagshipCity": "{city} માં PG",
 };
 
 export default gu;

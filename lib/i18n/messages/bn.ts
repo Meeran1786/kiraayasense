@@ -287,6 +287,11 @@ const bn: Partial<Messages> = {
   "compare.noData": "তথ্য নেই",
   "compare.noReviews": "এখনো রিভিউ নেই",
   "compare.footnote": "ড্যাশ মানে এখনো কেউ এটি রেট করেননি। স্কোর শুধু অনুমোদিত রিভিউ থেকে আসে।",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "প্রধান",
+  "home.flagshipBody": "PG, ভাড়ার বাড়ি, হোস্টেল ও কো-লিভিং। ভাড়া দেওয়ার আগে ডিপোজিট ফেরত, খাবার, নিরাপত্তা ও মালিক সম্পর্কে জেনে নিন।",
+  "home.flagshipCity": "{city}-এ PG",
 };
 
 export default bn;

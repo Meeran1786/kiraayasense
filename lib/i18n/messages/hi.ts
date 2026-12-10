@@ -312,6 +312,11 @@ const hi: Partial<Messages> = {
   "compare.noData": "डेटा नहीं",
   "compare.noReviews": "अभी कोई रिव्यू नहीं",
   "compare.footnote": "डैश का मतलब है कि अभी किसी ने इसे रेट नहीं किया। स्कोर सिर्फ़ मंज़ूर रिव्यू से आते हैं।",
+
+  // Phase 4: Housing & stays flagship
+  "home.flagshipBadge": "प्रमुख",
+  "home.flagshipBody": "PG, किराये के घर, हॉस्टल और को-लिविंग। किराया देने से पहले डिपॉज़िट वापसी, खाना, सुरक्षा और मालिक के बारे में जानें।",
+  "home.flagshipCity": "{city} में PG",
 };
 
 export default hi;
