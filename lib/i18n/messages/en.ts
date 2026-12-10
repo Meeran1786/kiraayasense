@@ -251,6 +251,16 @@ const en = {
   "mode.profileTitle": "Customer or business",
   "mode.profileBody": "Switch like light and dark mode. Customer mode is for finding and writing reviews. Business mode puts your owner tools first: replies, invites, QR poster and your rating badge.",
 
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "Welcome! What brings you to KiraayaSense?",
+  "start.body": "Pick one so we can show you the right things first.",
+  "start.reviewer": "I'm here to write reviews",
+  "start.reviewerHint": "Find honest ratings, share your own experience and earn points for verified reviews.",
+  "start.business": "I own a business",
+  "start.businessHint": "Claim your listing, reply to reviews and invite your customers to review you.",
+  "start.switchHint": "You can change this any time with the Customer | Business switch at the top.",
+  "start.later": "Decide later",
+
   "home.nearMe": "Places near me",
   "home.locating": "Finding you…",
   "daily.toast": "+{n} point for opening KiraayaSense today",

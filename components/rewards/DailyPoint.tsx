@@ -56,9 +56,11 @@ export function DailyPoint() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // The push offer, a few seconds after the page settles.
+  // The push offer, a few seconds after the page settles; not while a new
+  // account is still answering "write reviews / own a business".
+  const askingStartMode = !!user?.needsStartMode;
   useEffect(() => {
-    if (!uid || pathname.startsWith("/admin")) return;
+    if (!uid || askingStartMode || pathname.startsWith("/admin")) return;
     const snoozed = Number(localStorage.getItem("ks_push_prompt") ?? 0);
     if (Date.now() - snoozed < PROMPT_SNOOZE_DAYS * 86400000) return;
     const id = setTimeout(async () => {
@@ -66,7 +68,7 @@ export function DailyPoint() {
       if (s === "default" || s === "ios-install") setPrompt(s);
     }, 4000);
     return () => clearTimeout(id);
-  }, [uid, pathname]);
+  }, [uid, askingStartMode, pathname]);
 
   const snooze = () => {
     localStorage.setItem("ks_push_prompt", String(Date.now()));

@@ -100,11 +100,12 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
             <LanguageSwitcher />
             <ThemeToggle />
             {user ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {isAdmin && (
                   <Link
                     href="/admin"
-                    className="flex items-center gap-1 rounded-full border px-2 py-1.5 text-xs font-semibold text-[var(--ks-text)] hover:bg-white/5 sm:px-2.5"
+                    // Phones: no room; the profile page links to Admin instead.
+                    className="hidden items-center gap-1 rounded-full border px-2 py-1.5 text-xs font-semibold text-[var(--ks-text)] hover:bg-white/5 sm:flex sm:px-2.5"
                     style={{ borderColor: "var(--ks-border-strong)" }}
                     aria-label={t("nav.admin")}
                     title={t("nav.admin")}
@@ -126,7 +127,8 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
                   type="button"
                   onClick={signOut}
                   aria-label={t("nav.signOut")}
-                  className="flex items-center gap-1 rounded-full border px-2 py-1.5 sm:px-3 text-xs font-semibold text-[var(--ks-text)] transition-colors hover:bg-white/5"
+                  // Phones: no room in the header; sign out is on the profile page.
+                  className="hidden items-center sm:flex gap-1 rounded-full border px-2 py-1.5 sm:px-3 text-xs font-semibold text-[var(--ks-text)] transition-colors hover:bg-white/5"
                   style={{ borderColor: "var(--ks-border-strong)" }}
                 >
                   <LogOut size={13} />

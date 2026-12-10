@@ -19,6 +19,7 @@ import { maskPhone } from "@/lib/notify/phone";
 import { pointsBalance } from "@/lib/rewards";
 import { RewardsTeaser } from "@/components/rewards/RewardsTeaser";
 import { ModeSwitch } from "@/components/layout/ModeSwitch";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Your profile — KiraayaSense" };
@@ -82,6 +83,18 @@ export default async function OwnProfilePage() {
               <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">Your reviews</h2>
               <ProfileReviewList reviews={profile.reviews} showStatus />
             </section>
+            <div className="flex flex-wrap items-center gap-2">
+              {(ADMIN_ROLES as readonly string[]).includes(session?.user?.role ?? "") && (
+                <Link
+                  href="/admin"
+                  className="rounded-full border px-4 py-2 text-sm font-semibold text-[var(--ks-text)] hover:bg-white/5 sm:hidden"
+                  style={{ borderColor: "var(--ks-border-strong)" }}
+                >
+                  {t("nav.admin")}
+                </Link>
+              )}
+              <SignOutButton />
+            </div>
           </>
         ) : (
           <SignInPrompt />

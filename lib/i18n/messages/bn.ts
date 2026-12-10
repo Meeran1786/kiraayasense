@@ -292,6 +292,16 @@ const bn: Partial<Messages> = {
   "home.flagshipBadge": "প্রধান",
   "home.flagshipBody": "PG, ভাড়ার বাড়ি, হোস্টেল ও কো-লিভিং। ভাড়া দেওয়ার আগে ডিপোজিট ফেরত, খাবার, নিরাপত্তা ও মালিক সম্পর্কে জেনে নিন।",
   "home.flagshipCity": "{city}-এ PG",
+
+  // One-time question after the first sign-in (Dec 2026)
+  "start.title": "স্বাগতম! আপনি KiraayaSense-এ কেন এসেছেন?",
+  "start.body": "একটি বেছে নিন, যাতে আমরা আপনাকে সঠিক জিনিস আগে দেখাতে পারি।",
+  "start.reviewer": "আমি রিভিউ লিখতে এসেছি",
+  "start.reviewerHint": "সৎ রেটিং দেখুন, নিজের অভিজ্ঞতা জানান এবং যাচাই করা রিভিউয়ে পয়েন্ট পান।",
+  "start.business": "আমার নিজের ব্যবসা আছে",
+  "start.businessHint": "আপনার লিস্টিং ক্লেম করুন, রিভিউয়ের উত্তর দিন এবং গ্রাহকদের রিভিউ লিখতে আমন্ত্রণ জানান।",
+  "start.switchHint": "উপরের Customer | Business সুইচ দিয়ে যেকোনো সময় এটি বদলাতে পারবেন।",
+  "start.later": "পরে ঠিক করব",
 };
 
 export default bn;
