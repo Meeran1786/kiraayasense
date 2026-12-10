@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { MapPin, IndianRupee, Globe } from "lucide-react";
+import { MapPin, IndianRupee, Globe, ShieldCheck } from "lucide-react";
 import { getPropertyById } from "@/lib/db/properties";
 import { relationshipsForCategory } from "@/lib/db/categories";
+import { POINTS } from "@/lib/rewards";
+import { FirstReviewCard } from "@/components/property/FirstReviewCard";
+import { CompareToggle } from "@/components/compare/CompareToggle";
 import { VerifiedBadge } from "@/components/property/VerifiedBadge";
 import { PropertyThumb } from "@/components/property/PropertyThumb";
 import { RatingBadge } from "@/components/property/RatingBadge";
@@ -171,6 +174,7 @@ export default async function PropertyDetailPage({
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {property.verifiedProofCount > 0 && <VerifiedBadge count={property.verifiedProofCount} size="md" />}
+                <CompareToggle size="md" item={{ id: property.id, name: property.name, group: property.parentCategoryName ?? property.categoryName }} />
                 <ShareButton name={property.name} url={`${SITE_URL}/property/${property.id}`} />
                 <RatingBadge rating={property.overallRating} size="lg" />
               </div>
@@ -234,7 +238,11 @@ export default async function PropertyDetailPage({
                   ))}
                 </nav>
               )}
-              <ReviewList reviews={shownReviews} votedByViewer={votedByViewer} />
+              {property.approvedReviewCount === 0 ? (
+                <FirstReviewCard name={property.name} pioneerPoints={POINTS.PIONEER} isHousing={property.isHousing} />
+              ) : (
+                <ReviewList reviews={shownReviews} votedByViewer={votedByViewer} />
+              )}
             </section>
           </div>
 
@@ -264,6 +272,10 @@ export default async function PropertyDetailPage({
 
               <p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--ks-text-faint)" }}>
                 {t("prop.approvalNote")}
+              </p>
+              <p className="mt-2 flex items-start gap-1.5 text-[11px] font-medium leading-relaxed" style={{ color: "var(--ks-text-muted)" }}>
+                <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: "var(--ks-verified)" }} />
+                {t("prop.noPayToHide")}
               </p>
             </div>
           </div>

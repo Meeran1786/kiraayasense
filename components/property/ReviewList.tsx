@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Coins, History, ImageIcon, Star } from "lucide-react";
+import { Coins, History, ImageIcon, Star, Store } from "lucide-react";
 import { HelpfulButton } from "@/components/property/HelpfulButton";
 import { ReportButton } from "@/components/property/ReportButton";
 import type { DbReview } from "@/lib/db/properties";
@@ -137,11 +137,21 @@ export function ReviewList({
             renderOwnerTools(review)
           ) : review.ownerResponse && (
             <div
-              className="mt-3 rounded-lg border-l-2 px-3 py-2 text-xs"
-              style={{ borderColor: brand.coral, background: "var(--ks-bg-elevated-2)", color: "var(--ks-text-muted)" }}
+              className="mt-3 rounded-lg border-s-[3px] px-3 py-2.5 text-sm"
+              style={{ borderColor: brand.coral, background: "var(--ks-bg-elevated-2)" }}
             >
-              <span className="font-semibold text-[var(--ks-text-muted)]">{t("review.ownerReply")} </span>
-              <bdi>{review.ownerResponse}</bdi>
+              <p className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--ks-text)]">
+                {t("review.officialResponse")}
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                  style={{ background: "color-mix(in oklch, var(--ks-coral) 18%, transparent)", color: "var(--ks-coral)" }}
+                >
+                  <Store size={11} /> {t("review.ownerBadge")}
+                </span>
+              </p>
+              <p className="whitespace-pre-line leading-relaxed text-[var(--ks-text-muted)]">
+                <bdi>{review.ownerResponse}</bdi>
+              </p>
             </div>
           )}
 

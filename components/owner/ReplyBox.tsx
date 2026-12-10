@@ -93,7 +93,7 @@ export function ReplyBox({ reviewId, initial }: { reviewId: string; initial: Rep
         style={{ borderColor: "var(--ks-border)" }}
       />
       <p className="text-[11px] text-[var(--ks-text-faint)]">
-        {text.trim().length}/1000. A moderator checks every reply before it goes live.
+        {text.trim().length}/1000. A moderator checks every reply before it goes live. It shows under the review as your Official Business Response. Replying is the only way to respond: reviews can&apos;t be edited, hidden or removed by owners.
       </p>
       {error && <p className="text-xs" style={{ color: "var(--ks-danger)" }}>{error}</p>}
       <div className="flex gap-2">

@@ -36,6 +36,7 @@ const KIND_LABELS = {
   SIGNUP: "Welcome bonus for joining",
   REFERRAL: "A friend joined with your link",
   DAILY_OPEN: "Opened the app",
+  PIONEER: "Pioneer bonus: first review of a business",
 } as const;
 const fmtMonth = (d: Date) => d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });

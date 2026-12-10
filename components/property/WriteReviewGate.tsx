@@ -28,36 +28,26 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
   const [reviewOpen, setReviewOpen] = useState(false);
   const [justSubmittedId, setJustSubmittedId] = useState<string | null>(null);
 
-  // FR-REV-1: submitting a review requires an authenticated account. An
-  // unauthenticated click opens the sign-in gate first; only on success does
-  // it fall through to the actual review modal — never both at once.
-  const handleWriteReviewClick = () => {
-    if (user) {
-      setReviewOpen(true);
-    } else {
-      setSignInOpen(true);
-    }
-  };
+  // Guest-first (Dec 2026): anyone can open the form and answer it. Posting
+  // still needs an account (FR-REV-1): the form asks for sign-in only at
+  // "Post review", after saving the answers on the device
+  // (lib/reviewDraft.ts).
+  const handleWriteReviewClick = () => setReviewOpen(true);
 
-  // Google sign-in is a real OAuth redirect (full page navigation), so a
-  // click on "Write a review" that triggers sign-in can't just resume in
-  // memory afterwards. SignInModal passes `?startReview=1` as part of the
-  // OAuth callbackUrl; once the page reloads signed-in, this effect notices
-  // the flag, opens the review modal, and strips the flag from the URL.
-  // The same flag is how owners' invite links and QR posters work: a
-  // signed-out visitor arriving with it sees the sign-in step straight away.
+  // Google sign-in is a real OAuth redirect (full page navigation), so the
+  // form can't just resume in memory afterwards. SignInModal passes
+  // `?startReview=1` as part of the OAuth callbackUrl; once the page reloads
+  // this effect reopens the form, which restores the saved draft, and strips
+  // the flag from the URL. Owners' invite links, QR posters and the home
+  // page's "Write a Proof-Backed Review" use the same flag.
   useEffect(() => {
     if (loading || searchParams.get("startReview") !== "1") return;
-    if (!user) {
-      setSignInOpen(true);
-      return;
-    }
     setReviewOpen(true);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("startReview");
     router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, loading]);
+  }, [user, loading, searchParams]);
 
   const googleCallbackUrl =
     typeof window !== "undefined"
@@ -87,7 +77,7 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
           <p className="mt-1 text-xs text-[var(--ks-text-muted)]">
             {user
               ? t("gate.signedInAs", { name: user.displayName })
-              : t("gate.signInToWrite")}
+              : t("gate.guestHint")}
           </p>
           <button
             type="button"
@@ -106,10 +96,7 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
         onClose={() => setSignInOpen(false)}
         reason={t("gate.signInReason")}
         googleCallbackUrl={googleCallbackUrl}
-        onSignedIn={() => {
-          setSignInOpen(false);
-          setReviewOpen(true);
-        }}
+        onSignedIn={() => setSignInOpen(false)}
       />
 
       <ReviewSubmissionModal
@@ -119,6 +106,8 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
         relationships={relationships}
         isHousing={isHousing}
         isOpen={reviewOpen}
+        signedIn={!!user}
+        onNeedSignIn={() => setSignInOpen(true)}
         onClose={() => setReviewOpen(false)}
         onSubmitted={(id) => {
           setReviewOpen(false);
