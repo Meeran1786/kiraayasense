@@ -22,6 +22,7 @@ import {
   MessageSquareText,
   Reply,
   Search,
+  UserX,
   Users,
   X,
   type LucideIcon,
@@ -63,6 +64,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/reports", label: "Reports", icon: Flag, count: "reports", tone: "alert" },
       { href: "/admin/replies", label: "Owner replies", icon: Reply, count: "replies", tone: "alert" },
       { href: "/admin/claims", label: "Claims", icon: BadgeCheck, count: "claims", tone: "alert" },
+      { href: "/admin/people", label: "People and bans", icon: UserX, superOnly: true },
     ],
   },
   {

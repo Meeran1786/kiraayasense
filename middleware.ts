@@ -19,7 +19,7 @@ export async function middleware(req: NextRequest) {
 
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
   const role = (token?.role as string | undefined) ?? "";
-  const authorized = !!token && (ADMIN_ROLES as readonly string[]).includes(role);
+  const authorized = !!token && (token.status ?? "ACTIVE") === "ACTIVE" && (ADMIN_ROLES as readonly string[]).includes(role);
 
   if (!authorized) {
     if (pathname.startsWith("/api/admin")) {
