@@ -10,4 +10,4 @@ export const ADMIN_ROLES = ["MODERATOR", "SUPER_ADMIN"] as const;
  * Moderators keep reviews, reports, owner replies, claims and businesses.
  * Enforced in middleware.ts; the sidebar only hides what this already blocks.
  */
-export const SUPER_ADMIN_SECTIONS = ["team", "activity", "banners", "imports", "categories", "question-sets"] as const;
+export const SUPER_ADMIN_SECTIONS = ["team", "people", "activity", "banners", "imports", "categories", "question-sets"] as const;

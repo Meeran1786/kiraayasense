@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, isAdminSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -23,6 +23,13 @@ const TYPES: Record<string, string> = {
 };
 
 export async function GET(req: NextRequest) {
+  // middleware.ts reads the role from the cookie, which can be out of date.
+  // Proofs are sensitive, so check the current role and status here too.
+  const session = await getServerSession(authOptions);
+  if (!isAdminSession(session)) {
+    return NextResponse.json({ error: { code: "FORBIDDEN", message: "Admin access required" } }, { status: 403 });
+  }
+
   const key = req.nextUrl.searchParams.get("key") ?? "";
   const match = /^(proofs|reviews)\/([0-9a-f-]{36}\.(jpg|png|pdf|mp4))$/.exec(key);
   if (!match) return NextResponse.json({ error: { code: "VALIDATION", message: "Bad file key" } }, { status: 400 });
@@ -36,7 +43,6 @@ export async function GET(req: NextRequest) {
   }
 
   if (kind === "proofs") {
-    const session = await getServerSession(authOptions);
     const proof = await prisma.verificationProof.findFirst({ where: { storageKey: key } });
     const claim = proof ? null : await prisma.businessClaim.findFirst({ where: { proofStorageKey: key } });
     if ((proof || claim) && session?.user?.id) {

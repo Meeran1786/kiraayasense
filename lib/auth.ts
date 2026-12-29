@@ -41,6 +41,21 @@ export const authOptions: AuthOptions = {
     async signIn({ user, account }) {
       if (account?.provider !== "google" || !user.email) return false;
 
+      // Suspended and banned accounts can't sign in. Checked before anything
+      // is written, by email and by Google account id, so changing the
+      // address on the same Google account doesn't get around it.
+      const blocked = await prisma.user.findFirst({
+        where: {
+          status: { not: "ACTIVE" },
+          OR: [
+            { primaryEmail: { equals: user.email, mode: "insensitive" } },
+            { accounts: { some: { provider: "GOOGLE", providerAccountId: account.providerAccountId } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (blocked) return `${process.env.NEXTAUTH_URL ?? ""}/account-blocked`;
+
       // Upsert-by-email: a Google sign-in either claims an existing User row
       // (e.g. one created by a future OTP sign-up with the same email) or
       // creates a fresh one. Role/status are never set from OAuth claims —
@@ -153,6 +168,13 @@ export const authOptions: AuthOptions = {
     },
 
     async session({ session, token }) {
+      // The jwt callback re-reads status from the database on every session
+      // check, so someone suspended or banned while signed in is signed out
+      // everywhere at once: with no session.user, every page and API route
+      // treats them as a visitor.
+      if (token.status && token.status !== "ACTIVE") {
+        return { expires: session.expires } as Session;
+      }
       if (session.user) {
         session.user.id = (token.uid as string) ?? "";
         session.user.role = (token.role as string) ?? "USER";
