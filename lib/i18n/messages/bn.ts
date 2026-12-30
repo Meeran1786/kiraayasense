@@ -74,6 +74,7 @@ const bn: Partial<Messages> = {
   "filter.noGeo": "আপনার ব্রাউজার অবস্থান শেয়ার করতে পারে না।",
   "filter.geoDenied": "অবস্থানের অনুমতি দেওয়া হয়নি। তার বদলে একটি শহর বেছে নিন।",
 
+  "prop.perMonth": "/মাস",
   "prop.rentNote": "/মাস, রিভিউয়ারদের জানানো",
   "prop.share": "শেয়ার করুন",
   "prop.shareText": "KiraayaSense-এ {name}-এর রিভিউ",

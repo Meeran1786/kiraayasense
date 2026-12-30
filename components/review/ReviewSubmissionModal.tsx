@@ -7,6 +7,9 @@ import {
   MAX_COMMENT_LENGTH,
   MIN_COMMENT_LENGTH,
   detailQuestions,
+  MAX_RENT,
+  MIN_RENT,
+  rentQuestion,
   type QuestionSetDTO,
 } from "@/lib/reviewValidation";
 import { RELATIONSHIP_LABELS, type RelationshipKey } from "@/lib/relationships";
@@ -307,6 +310,7 @@ function DetailsStep({
   const [loadError, setLoadError] = useState(false);
   // Ratings by question key, so they survive a switch to another relationship's set.
   const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [rent, setRent] = useState("");
   const [good, setGood] = useState("");
   const [fix, setFix] = useState("");
   const [photos, setPhotos] = useState<{ id: string; name: string; key?: string; failed?: boolean }[]>([]);
@@ -330,7 +334,13 @@ function DetailsStep({
 
   const questions = useMemo(() => (set ? detailQuestions(set) : []), [set]);
   const uploading = photos.some((p) => !p.key && !p.failed);
-  const answers = questions.filter((q) => ratings[q.key]).map((q) => ({ questionId: q.id, value: ratings[q.key] }));
+  const rentQ = isHousing && set ? rentQuestion(set) : undefined;
+  const rentValue = Number(rent);
+  const rentOk = !rent || (rentValue >= MIN_RENT && rentValue <= MAX_RENT);
+  const answers = [
+    ...questions.filter((q) => ratings[q.key]).map((q) => ({ questionId: q.id, value: ratings[q.key] })),
+    ...(rentQ && rent && rentOk ? [{ questionId: rentQ.id, value: rentValue }] : []),
+  ];
   const hasSomething = answers.length > 0 || good.trim() || fix.trim() || relationship || photos.some((p) => p.key);
 
   const addPhotos = async (files: File[]) => {
@@ -347,7 +357,7 @@ function DetailsStep({
   };
 
   const save = async () => {
-    if (!set || !hasSomething || busy || uploading) return;
+    if (!set || !hasSomething || !rentOk || busy || uploading) return;
     setBusy(true);
     setError(null);
     try {
@@ -410,6 +420,32 @@ function DetailsStep({
             </div>
           ))}
         </div>
+
+        {rentQ && (
+          <div className="mt-4 flex flex-col gap-1.5">
+            <label htmlFor="detail-rent" className="text-sm font-semibold text-[var(--ks-text)]">
+              Monthly rent <span className="font-normal text-[var(--ks-text-muted)]">(optional)</span>
+            </label>
+            <div className="flex min-h-[46px] items-center gap-1.5 rounded-xl border bg-[var(--ks-bg-input)] px-3.5 focus-within:border-[var(--ks-magenta)]" style={{ borderColor: "var(--ks-border-strong)" }}>
+              <span className="text-base text-[var(--ks-text-muted)]">₹</span>
+              <input
+                id="detail-rent"
+                inputMode="numeric"
+                value={rent}
+                onChange={(e) => setRent(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                aria-describedby="detail-rent-hint"
+                aria-invalid={!rentOk}
+                placeholder="e.g. 9000"
+                className="w-full bg-transparent text-base text-[var(--ks-text)] outline-none"
+              />
+            </div>
+            <p id="detail-rent-hint" className="text-xs" style={{ color: rentOk ? "var(--ks-text-faint)" : brand.danger }}>
+              {rentOk
+                ? "Your amount is never shown. We show a rounded range once 3 reviewers have shared theirs."
+                : `Enter an amount between ₹${MIN_RENT} and ₹${MAX_RENT.toLocaleString("en-IN")}.`}
+            </p>
+          </div>
+        )}
 
         <Line id="good" label="One thing they do well" value={good} onChange={setGood} placeholder={isHousing ? "e.g. Safe area, warden at night" : "e.g. Fresh food, big portions"} />
         <Line id="fix" label="One thing to fix" value={fix} onChange={setFix} placeholder={isHousing ? "e.g. Deposit refund took 6 weeks" : "e.g. Long wait on weekends"} />
@@ -483,7 +519,7 @@ function DetailsStep({
         <button
           type="button"
           onClick={save}
-          disabled={!set || !hasSomething || busy || uploading}
+          disabled={!set || !hasSomething || !rentOk || busy || uploading}
           className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-slate-950 transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           style={{ background: brandGradient }}
         >

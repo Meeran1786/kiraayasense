@@ -99,6 +99,7 @@ const hi: Partial<Messages> = {
   "filter.noGeo": "आपका ब्राउज़र स्थान साझा नहीं कर सकता।",
   "filter.geoDenied": "स्थान की अनुमति नहीं मिली। इसके बजाय शहर चुनें।",
 
+  "prop.perMonth": "/माह",
   "prop.rentNote": "/माह, समीक्षकों द्वारा बताया गया",
   "prop.share": "शेयर करें",
   "prop.shareText": "KiraayaSense पर {name} की समीक्षाएँ",

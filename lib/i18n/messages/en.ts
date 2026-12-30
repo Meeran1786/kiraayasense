@@ -83,6 +83,7 @@ const en = {
   "filter.noGeo": "Your browser can't share location.",
   "filter.geoDenied": "Location permission was denied. Pick a city instead.",
 
+  "prop.perMonth": "/month",
   "prop.rentNote": "/month, self-reported by reviewers",
   "prop.share": "Share",
   "prop.shareText": "Reviews of {name} on KiraayaSense",

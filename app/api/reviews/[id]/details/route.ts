@@ -10,7 +10,8 @@ const err = (status: number, code: string, message: string) => NextResponse.json
 
 /**
  * PATCH /api/reviews/:id/details: the optional second step of a short
- * review. Up to four star taps from the business's question set, a "does
+ * review. Up to four star taps from the business's question set, the monthly
+ * rent for homes, a "does
  * well" and a "to fix" line, photos, and how the reviewer knows the business.
  * Only the reviewer, only once, and only while the review is still waiting
  * for moderation, so the new text is checked with it. Earns REVIEW_DETAILS
@@ -57,7 +58,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         answers: {
           create: input.answers.map((a) => {
             const q = byId.get(a.questionId)!;
-            return { questionId: q.id, questionKey: q.key, starValue: a.value as number };
+            return { questionId: q.id, questionKey: q.key, ...(q.type === "NUMBER" ? { numberValue: a.value as number } : { starValue: a.value as number }) };
           }),
         },
         reasons: {

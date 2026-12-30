@@ -48,11 +48,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
   }
 
-  const { doorNumber, street, ...rest } = parsed.data;
+  const { doorNumber, street, approxRentMin, approxRentMax, ...rest } = parsed.data;
   const property = await prisma.property.update({
     where: { id: params.id },
     data: {
       ...rest,
+      // The form sends 0 for an empty rent; store that as "not known", never as ₹0.
+      ...(approxRentMin !== undefined ? { approxRentMin: approxRentMin || null } : {}),
+      ...(approxRentMax !== undefined ? { approxRentMax: approxRentMax || null } : {}),
       // An emptied address field is stored as null, not "".
       ...(doorNumber !== undefined ? { doorNumber: doorNumber.trim() || null } : {}),
       ...(street !== undefined ? { street: street.trim() || null } : {}),

@@ -74,6 +74,7 @@ const gu: Partial<Messages> = {
   "filter.noGeo": "તમારું બ્રાઉઝર સ્થાન શેર કરી શકતું નથી.",
   "filter.geoDenied": "સ્થાનની પરવાનગી નકારાઈ. તેના બદલે શહેર પસંદ કરો.",
 
+  "prop.perMonth": "/મહિને",
   "prop.rentNote": "/મહિને, સમીક્ષકોએ જણાવ્યા મુજબ",
   "prop.share": "શેર કરો",
   "prop.shareText": "KiraayaSense પર {name} ની સમીક્ષાઓ",
