@@ -9,21 +9,21 @@ import { ReviewList } from "@/components/property/ReviewList";
 import { CategoryBreakdown } from "@/components/property/CategoryBreakdown";
 import { RatingBadge } from "@/components/property/RatingBadge";
 import { ReplyBox } from "@/components/owner/ReplyBox";
-import { InviteTools } from "@/components/owner/InviteTools";
-import { EmbedTools } from "@/components/owner/EmbedTools";
-import { SITE_URL } from "@/lib/site";
-import { inviteMessage, inviteUrl, qrSvg } from "@/lib/invite";
+import { GrowthKit } from "@/components/owner/GrowthKit";
+import { OWNER_STATS_DAYS, ownerStats } from "@/lib/ownerStats";
+import { getT } from "@/lib/i18n/server";
 import { SignInPrompt } from "@/components/auth/SignInPrompt";
 import { Footer } from "@/components/layout/Footer";
 import { brand } from "@/lib/brand";
 
 export const metadata = { title: "Manage your business — KiraayaSense", robots: { index: false } };
 
-function Stat({ value, label }: { value: string | number; label: string }) {
+function Stat({ value, label, note }: { value: string | number; label: string; note?: string }) {
   return (
     <div className="rounded-xl border p-4" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
       <p className="text-2xl font-bold text-[var(--ks-text)]">{value}</p>
       <p className="mt-1 text-xs text-[var(--ks-text-muted)]">{label}</p>
+      {note && <p className="mt-0.5 text-[11px] text-[var(--ks-text-faint)]">{note}</p>}
     </div>
   );
 }
@@ -43,8 +43,9 @@ export default async function OwnerBusinessPage({ params }: { params: { id: stri
   const property = await getPropertyById(params.id);
   if (!property) notFound();
   const replies = await repliesForProperty(property.id);
-  const url = inviteUrl(property.id);
-  const qr = await qrSvg(url);
+  const stats = await ownerStats(property.id);
+  const t = getT();
+  const num = (n: number) => n.toLocaleString("en-IN");
 
   const allReviews = property.reviews.length;
   const replied = property.reviews.filter((r) => replies.get(r.id)?.status === "APPROVED").length;
@@ -78,21 +79,17 @@ export default async function OwnerBusinessPage({ params }: { params: { id: stri
           <Stat value={waiting} label="Waiting for a reply" />
         </div>
 
-        <section className="rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
-          <h2 className="text-sm font-semibold text-[var(--ks-text)]">Get more reviews</h2>
-          <p className="mb-4 mt-1 text-xs text-[var(--ks-text-muted)]">
-            Businesses that ask every customer get more, fairer reviews. The link opens your page with the review form ready.
-          </p>
-          <InviteTools propertyId={property.id} url={url} message={inviteMessage(property.name, url)} qrSvg={qr} />
+        <section>
+          <h2 className="text-sm font-semibold text-[var(--ks-text)]">{t("stats.title")}</h2>
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            <Stat value={num(stats.qr.recent)} label={t("stats.qr")} note={t("stats.total", { n: num(stats.qr.total) })} />
+            <Stat value={num(stats.link.recent)} label={t("stats.link")} note={t("stats.total", { n: num(stats.link.total) })} />
+            <Stat value={num(stats.badge.recent)} label={t("stats.badge")} note={t("stats.total", { n: num(stats.badge.total) })} />
+          </div>
+          <p className="mt-2 text-[11px] text-[var(--ks-text-faint)]">{t("stats.hint", { days: OWNER_STATS_DAYS })}</p>
         </section>
 
-        <section className="rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
-          <h2 className="text-sm font-semibold text-[var(--ks-text)]">Show your rating on your website</h2>
-          <p className="mb-4 mt-1 text-xs text-[var(--ks-text-muted)]">
-            Free. Paste one of these into your website. Visitors trust ratings they can click through and check.
-          </p>
-          <EmbedTools siteUrl={SITE_URL} propertyId={property.id} name={property.name} />
-        </section>
+        <GrowthKit propertyId={property.id} name={property.name} />
 
         {property.metrics.length > 0 && (
           <section>

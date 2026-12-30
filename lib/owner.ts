@@ -26,6 +26,20 @@ export async function managesProperty(userId: string, propertyId: string): Promi
   return count > 0;
 }
 
+/**
+ * Who can open the Growth Kit (QR poster, review link, badge code): the
+ * verified manager, or someone whose claim is waiting for a moderator.
+ * Everything in it is public anyway (it points at the public review page), so
+ * owners get it at once. Replying to reviews still needs managesProperty.
+ */
+export async function canUseGrowthKit(userId: string, propertyId: string): Promise<boolean> {
+  return (await managesProperty(userId, propertyId)) || (await hasPendingClaim(userId, propertyId));
+}
+
+export async function hasPendingClaim(userId: string, propertyId: string): Promise<boolean> {
+  return (await prisma.businessClaim.count({ where: { userId, propertyId, status: "PENDING" } })) > 0;
+}
+
 export async function managedProperties(userId: string) {
   return prisma.property.findMany({
     where: { claimedByUserId: userId, claimStatus: "VERIFIED" },

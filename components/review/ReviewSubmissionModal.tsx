@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, CheckCircle2, Loader2, Star, X } from "lucide-react";
+import { Camera, CheckCircle2, Coins, Loader2, Star, X } from "lucide-react";
 import { ProofPicker, type ProofEntry } from "./ProofPicker";
 import {
   MAX_COMMENT_LENGTH,
@@ -13,6 +13,7 @@ import {
   type QuestionSetDTO,
 } from "@/lib/reviewValidation";
 import { RELATIONSHIP_LABELS, type RelationshipKey } from "@/lib/relationships";
+import { ReferralPanel } from "@/components/rewards/ReferralPanel";
 import { uploadFile } from "@/lib/uploadClient";
 import { clearDraft, loadDraft, loadDraftProofs, saveDraft, saveDraftProofs, type DraftProof } from "@/lib/reviewDraft";
 import { useT } from "@/lib/i18n/client";
@@ -23,7 +24,8 @@ import { brand, brandGradient } from "@/lib/brand";
  * optional proof. Step 2, offered right after posting and skippable: four
  * star taps from the business's own question set (taste and hygiene for a
  * restaurant, deposit refund and safety for a PG…), a "does well" and a
- * "to fix" line, photos, and how the reviewer knows the business.
+ * "to fix" line, photos, and how the reviewer knows the business. Step 3 is
+ * the share & earn screen, reached whether step 2 was filled in or skipped.
  */
 
 interface ReviewSubmissionModalProps {
@@ -32,12 +34,14 @@ interface ReviewSubmissionModalProps {
   categoryId: string;
   relationships: RelationshipKey[];
   isHousing: boolean;
+  welcomePoints: number;
   isOpen: boolean;
   /** Signed-out visitors can fill the form in; "Post" then saves it and asks for sign-in. */
   signedIn: boolean;
-  onNeedSignIn: () => void;
+  /** `points` is what this review will earn once approved, for the sign-in box. */
+  onNeedSignIn: (points: number) => void;
   onClose: () => void;
-  onSubmitted: (reviewId: string) => void;
+  onSubmitted: (reviewId: string, withProof: boolean) => void;
 }
 
 const STAR_WORDS = ["", "Very bad", "Poor", "Okay", "Good", "Excellent"];
@@ -51,6 +55,7 @@ export function ReviewSubmissionModal({
   categoryId,
   relationships,
   isHousing,
+  welcomePoints,
   isOpen,
   signedIn,
   onNeedSignIn,
@@ -58,7 +63,7 @@ export function ReviewSubmissionModal({
   onSubmitted,
 }: ReviewSubmissionModalProps) {
   const t = useT();
-  const [stage, setStage] = useState<"short" | "details">("short");
+  const [stage, setStage] = useState<"short" | "details" | "share">("short");
   const [overall, setOverall] = useState(0);
   const [comment, setComment] = useState("");
   const [proofs, setProofs] = useState<ProofEntry[]>([]);
@@ -94,6 +99,8 @@ export function ReviewSubmissionModal({
   if (!isOpen) return null;
 
   const trimmed = comment.trim().length;
+  const longEnough = trimmed >= MIN_COMMENT_LENGTH;
+  const hasProof = proofs.length + queued.length > 0;
   const ready = overall > 0 && trimmed >= MIN_COMMENT_LENGTH && trimmed <= MAX_COMMENT_LENGTH;
 
   const post = async () => {
@@ -102,7 +109,7 @@ export function ReviewSubmissionModal({
       // Save everything on the device, then sign in; the form reopens with it.
       saveDraft(propertyId, { overall, comment, isAnonymous });
       await saveDraftProofs(propertyId, queued).catch(() => undefined);
-      onNeedSignIn();
+      onNeedSignIn(hasProof ? POINTS_VERIFIED : POINTS_UNVERIFIED);
       return;
     }
     setBusy(true);
@@ -126,13 +133,13 @@ export function ReviewSubmissionModal({
   };
 
   const finish = () => {
-    if (reviewId) onSubmitted(reviewId);
+    if (reviewId) onSubmitted(reviewId, proofs.length > 0);
     else onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={stage === "details" ? finish : onClose} />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby={stage === "share" ? "review-sent-title" : "review-modal-title"}>
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={stage === "short" ? onClose : finish} />
       <div className="relative flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl" style={{ background: brand.navy }}>
         {stage === "short" ? (
           <>
@@ -175,8 +182,8 @@ export function ReviewSubmissionModal({
                 />
                 <div className="flex justify-between text-xs text-[var(--ks-text-muted)]">
                   <span>One or two lines is enough</span>
-                  <span style={{ color: trimmed >= MIN_COMMENT_LENGTH ? brand.success : undefined, fontWeight: 600 }}>
-                    {trimmed} / {MIN_COMMENT_LENGTH} min
+                  <span aria-live="polite" style={{ color: longEnough ? brand.success : undefined, fontWeight: 600 }}>
+                    {longEnough ? t("review.minMet") : t("review.chars", { n: trimmed, min: MIN_COMMENT_LENGTH })}
                   </span>
                 </div>
               </section>
@@ -200,9 +207,21 @@ export function ReviewSubmissionModal({
               </section>
 
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <PointsTile active={proofs.length + queued.length > 0} tone="success" points={POINTS_VERIFIED} label="With proof (Verified)" />
-                <PointsTile active={proofs.length + queued.length === 0} tone="muted" points={POINTS_UNVERIFIED} label="Without proof" />
+                <PointsTile active={hasProof} tone="success" points={POINTS_VERIFIED} label="With proof (Verified)" />
+                <PointsTile active={!hasProof} tone="muted" points={POINTS_UNVERIFIED} label="Without proof" />
               </div>
+
+              {!signedIn && (
+                <div className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm" style={{ background: "color-mix(in oklch, var(--ks-coral) 10%, transparent)" }}>
+                  <Coins size={16} className="mt-0.5 shrink-0" style={{ color: brand.coral }} />
+                  <p className="text-[var(--ks-text)]">
+                    <span className="font-semibold">
+                      {hasProof ? t("earn.verified", { n: POINTS_VERIFIED }) : t("earn.plain", { n: POINTS_UNVERIFIED, up: POINTS_VERIFIED })}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-[var(--ks-text-muted)]">{t("earn.claim", { n: welcomePoints })}</span>
+                  </p>
+                </div>
+              )}
 
               <label className="mt-4 flex min-h-[44px] items-start gap-2.5 text-sm text-[var(--ks-text-muted)]">
                 <input type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} className="mt-1 h-4 w-4" />
@@ -240,6 +259,18 @@ export function ReviewSubmissionModal({
               </p>
             </Footer>
           </>
+        ) : stage === "share" ? (
+          <>
+            <SentBanner title={t("refer.sentTitle")} withProof={proofs.length > 0} onClose={finish} />
+            <div className="flex-1 overflow-y-auto px-5 py-4">
+              <ReferralPanel withProof={proofs.length > 0} />
+            </div>
+            <Footer>
+              <button type="button" onClick={finish} className="min-h-[44px] w-full text-sm font-semibold text-[var(--ks-text-muted)]">
+                {t("refer.done")}
+              </button>
+            </Footer>
+          </>
         ) : (
           <DetailsStep
             reviewId={reviewId!}
@@ -247,7 +278,8 @@ export function ReviewSubmissionModal({
             relationships={relationships}
             verifiedPending={proofs.length > 0}
             isHousing={isHousing}
-            onDone={finish}
+            onDone={() => setStage("share")}
+            onClose={finish}
           />
         )}
       </div>
@@ -262,13 +294,16 @@ function DetailsStep({
   verifiedPending,
   isHousing,
   onDone,
+  onClose,
 }: {
   reviewId: string;
   categoryId: string;
   relationships: RelationshipKey[];
   verifiedPending: boolean;
   isHousing: boolean;
+  /** Saved or skipped: on to the share screen. */
   onDone: () => void;
+  onClose: () => void;
 }) {
   const [relationship, setRelationship] = useState<RelationshipKey | null>(null);
   const [set, setSet] = useState<QuestionSetDTO | null>(null);
@@ -349,19 +384,7 @@ function DetailsStep({
 
   return (
     <>
-      <div className="flex items-center gap-3 px-5 py-4" style={{ background: "color-mix(in oklch, var(--ks-success) 14%, transparent)" }}>
-        <CheckCircle2 size={28} className="shrink-0" style={{ color: brand.success }} />
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-bold text-[var(--ks-text)]">Thanks! Your review is sent</p>
-          <p className="text-sm text-[var(--ks-text-muted)]">
-            {verifiedPending ? POINTS_VERIFIED : POINTS_UNVERIFIED} points once approved
-            {verifiedPending ? " and your proof is checked" : ""}
-          </p>
-        </div>
-        <button type="button" onClick={onDone} aria-label="Close" className="rounded-full p-2 text-[var(--ks-text-muted)] hover:bg-white/10">
-          <X size={20} />
-        </button>
-      </div>
+      <SentBanner title="Thanks! Your review is sent" withProof={verifiedPending} onClose={onClose} />
 
       <div className="flex-1 overflow-y-auto px-5 pb-4 pt-4">
         <div className="flex items-center justify-between gap-3">
@@ -508,6 +531,24 @@ function DetailsStep({
         </button>
       </Footer>
     </>
+  );
+}
+
+function SentBanner({ title, withProof, onClose }: { title: string; withProof: boolean; onClose: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex items-center gap-3 px-5 py-4" style={{ background: "color-mix(in oklch, var(--ks-success) 14%, transparent)" }}>
+      <CheckCircle2 size={28} className="shrink-0" style={{ color: brand.success }} />
+      <div className="min-w-0 flex-1">
+        <p id="review-sent-title" className="text-base font-bold text-[var(--ks-text)]">{title}</p>
+        <p className="text-sm text-[var(--ks-text-muted)]">
+          {withProof ? t("refer.sentVerified", { n: POINTS_VERIFIED }) : t("refer.sentPlain", { n: POINTS_UNVERIFIED })}
+        </p>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-2 text-[var(--ks-text-muted)] hover:bg-white/10">
+        <X size={20} />
+      </button>
+    </div>
   );
 }
 

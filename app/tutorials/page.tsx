@@ -50,7 +50,7 @@ export default function TutorialsPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section
         className="px-4 py-12 text-center sm:px-6"
-        style={{ background: `radial-gradient(120% 100% at 50% -20%, oklch(30% 0.06 25 / 0.35), transparent), ${brand.navy}` }}
+        style={{ background: "var(--ks-hero)" }}
       >
         <GraduationCap size={28} className="mx-auto" style={{ color: "var(--ks-coral)" }} />
         <h1 className="mx-auto mt-3 max-w-2xl text-3xl font-bold text-[var(--ks-text)] sm:text-4xl">{t("tut.title")}</h1>

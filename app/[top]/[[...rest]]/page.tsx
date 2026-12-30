@@ -18,6 +18,10 @@ import { QuickAnswers } from "@/components/seo/QuickAnswers";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Footer } from "@/components/layout/Footer";
 import { brand } from "@/lib/brand";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { FollowCta } from "@/components/follow/FollowCta";
+import { isFollowing, resolveTarget, type FollowTarget } from "@/lib/follows";
 import { getT } from "@/lib/i18n/server";
 import { topRated } from "@/lib/geo";
 import { categoryName } from "@/lib/i18n/translate";
@@ -81,6 +85,16 @@ export default async function HubPage(props: Props) {
   const category = hub.type ?? hub.top;
   const heading = t.locale === "en" ? hubHeading(hub) : `${categoryName(t, category.slug, category.name)} ${hub.city ? t("search.inPlace", { place: hubPlace(hub) }) : ""}`.trim();
 
+  // The same place that /search?city=… lets a visitor follow.
+  const place = hub.city?.places[0];
+  const target: FollowTarget | null = hub.locality
+    ? { kind: "LOCALITY", localityId: hub.locality.ids[0] }
+    : place
+      ? { kind: "CITY", district: place.district, state: place.state }
+      : null;
+  const followable = target && (await resolveTarget(target));
+  const following = followable ? await isFollowing((await getServerSession(authOptions))?.user?.id, followable.key) : false;
+
   const top = hub.top.slug;
   const type = hub.type?.slug;
   const crumbs: Crumb[] = [
@@ -131,6 +145,11 @@ export default async function HubPage(props: Props) {
           {hubSummary(hub, facts)}
         </p>
         <KeyFacts title={t("verdict.title")} facts={keyFacts} />
+        {target && followable && (
+          <div className="mt-5" key={followable.key}>
+            <FollowCta target={target} name={followable.label} following={following} />
+          </div>
+        )}
 
         <div className="mt-6 flex flex-col gap-6 sm:flex-row">
           <Suspense fallback={null}>

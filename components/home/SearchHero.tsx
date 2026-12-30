@@ -59,7 +59,7 @@ export function SearchHero({ categories }: { categories: { slug: string; name: s
   return (
     <section
       className="relative overflow-hidden px-4 pb-10 pt-12 text-center sm:px-6 sm:pt-14"
-      style={{ background: `radial-gradient(120% 100% at 50% -20%, oklch(30% 0.06 25 / 0.35), transparent), ${brand.navy}` }}
+      style={{ background: "var(--ks-hero)" }}
     >
       <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--ks-text-muted)" }}>
         {t("home.kicker")}
@@ -114,7 +114,7 @@ export function SearchHero({ categories }: { categories: { slug: string; name: s
           className="group relative inline-flex items-center justify-center gap-2 rounded-2xl border-2 px-5 py-3 text-sm font-bold transition-colors hover:bg-[color-mix(in_oklch,var(--ks-coral)_12%,transparent)] lg:py-4"
           style={{ borderColor: "var(--ks-coral)", color: "var(--ks-text)" }}
         >
-          <PenLine size={16} style={{ color: "var(--ks-coral)" }} />
+          <PenLine size={16} className="shrink-0" style={{ color: "var(--ks-coral)" }} />
           <span className="whitespace-nowrap">{t("home.writeReview")}</span>
           <span
             className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold text-slate-950"

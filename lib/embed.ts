@@ -20,8 +20,12 @@ export function ratingColour(r: number): string {
   return "#8a8f98";
 }
 
-/** Embeds are meant to be cached by browsers and nginx, and framed by any site. */
+/**
+ * Embeds are cached by each visitor's own browser for an hour and can be
+ * framed by any site. "private" keeps shared caches out, so the owner's view
+ * counter (lib/ownerStats.ts) sees every visitor, at most once an hour each.
+ */
 export const EMBED_HEADERS = {
-  "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+  "Cache-Control": "private, max-age=3600",
   "Access-Control-Allow-Origin": "*",
 };

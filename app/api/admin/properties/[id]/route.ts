@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { onRentChanged } from "@/lib/notify/events";
 
 /**
  * Admin CMS: property listing edits (FR-ADMIN — "address change etc").
@@ -35,6 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     );
   }
 
+  const before = await prisma.property.findUnique({ where: { id: params.id }, select: { approxRentMin: true, approxRentMax: true } });
   if (parsed.data.categoryId) {
     // Businesses always sit in a sub-category: that's what picks the questions.
     const category = await prisma.category.findUnique({ where: { id: parsed.data.categoryId } });
@@ -69,6 +71,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       metadata: parsed.data,
     },
   });
+
+  // The edit form sends 0 for "no rent", so null and 0 count as the same.
+  const changed = (a: number | null | undefined, b: number | null) => (a ?? 0) !== (b ?? 0);
+  if (changed(before?.approxRentMin, property.approxRentMin) || changed(before?.approxRentMax, property.approxRentMax)) onRentChanged(property.id);
 
   return NextResponse.json({ property });
 }

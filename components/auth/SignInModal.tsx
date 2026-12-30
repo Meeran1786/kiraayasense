@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { X, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
-import { brand, brandGradient } from "@/lib/brand";
+import { useT } from "@/lib/i18n/client";
+import { brand } from "@/lib/brand";
 
 interface SignInModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export function SignInModal({
   reason,
   googleCallbackUrl,
 }: SignInModalProps) {
+  const t = useT();
   const { signInWithGoogle } = useAuth();
   const [busy, setBusy] = useState(false);
 
@@ -59,7 +61,7 @@ export function SignInModal({
         <button
           type="button"
           onClick={handleClose}
-          className="absolute right-4 top-4 rounded-full p-1.5 text-[var(--ks-text-muted)] transition-colors hover:bg-white/10"
+          className="absolute end-4 top-4 rounded-full p-1.5 text-[var(--ks-text-muted)] transition-colors hover:bg-white/10"
           aria-label="Close"
         >
           <X size={18} />
@@ -70,10 +72,10 @@ export function SignInModal({
           className="text-lg font-bold"
           style={{ color: brand.white }}
         >
-          Sign in to continue
+          {t("signin.title")}
         </h2>
         <p className="mt-1 text-xs" style={{ color: "var(--ks-text-muted)" }}>
-          {reason ?? "You need a verified account to do this."}
+          {reason ?? t("signin.reason")}
         </p>
 
         <div className="mt-5">
@@ -89,7 +91,7 @@ export function SignInModal({
             ) : (
               <GoogleMark />
             )}
-            Continue with Google
+            {t("signin.google")}
           </button>
         </div>
 
@@ -98,7 +100,7 @@ export function SignInModal({
           style={{ color: "var(--ks-text-faint)" }}
         >
           <ShieldCheck size={12} style={{ color: brand.success }} />
-          We only use this to verify you're a real tenant, not to spam you.
+          {t("signin.privacy")}
         </div>
       </div>
     </div>

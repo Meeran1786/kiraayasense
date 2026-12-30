@@ -34,6 +34,8 @@ import { prisma } from "@/lib/prisma";
 import { managesProperty } from "@/lib/owner";
 import Link from "next/link";
 import { ShareButton } from "@/components/property/ShareButton";
+import { FollowCta } from "@/components/follow/FollowCta";
+import { followKey, isFollowing } from "@/lib/follows";
 import { getT } from "@/lib/i18n/server";
 
 // Metadata and the page both need the listing; load it once per request.
@@ -135,6 +137,7 @@ export default async function PropertyDetailPage({
     nearbyListings(property),
   ]);
   const viewerManages = session?.user?.id ? await managesProperty(session.user.id, property.id) : false;
+  const following = await isFollowing(session?.user?.id, followKey.business(property.id));
   const t = getT();
 
   const reviewed = property.approvedReviewCount > 0;
@@ -243,6 +246,12 @@ export default async function PropertyDetailPage({
 
             <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--ks-text-muted)]" lang="en" dir="ltr">{propertySummary(property)}</p>
             <KeyFacts title={t("verdict.title")} facts={verdict} />
+
+            {!viewerManages && (
+              <div className="mt-5">
+                <FollowCta target={{ kind: "BUSINESS", propertyId: property.id }} name={property.name} following={following} />
+              </div>
+            )}
 
             <hr className="my-6 border-0 border-t" style={{ borderColor: "var(--ks-border)" }} />
 
@@ -354,6 +363,7 @@ export default async function PropertyDetailPage({
                 categoryId={property.categoryId}
                 relationships={relationships}
                 isHousing={property.isHousing}
+                welcomePoints={POINTS.SIGNUP}
               />
 
               <div className="mt-3">
