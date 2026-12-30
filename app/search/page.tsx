@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
-import { SEARCH_LIMIT, SEARCH_SORTS, countListings, searchProperties, type SearchSort } from "@/lib/db/properties";
+import { SEARCH_LIMIT, SEARCH_SORTS, searchProperties, type SearchSort } from "@/lib/db/properties";
 import { locationOptions } from "@/lib/db/locations";
-import { HOW_RATINGS_WORK, topRated } from "@/lib/geo";
-import { SITE_URL } from "@/lib/site";
+import { hubForSearch } from "@/lib/hubs";
 import { getCategoryTree } from "@/lib/db/categories";
-import { isAllowlistedLanding } from "@/lib/seoIndex";
 import { PropertyCard } from "@/components/property/PropertyCard";
 import { PenLine, Search, Store } from "lucide-react";
 import { FilterSidebar } from "@/components/search/FilterSidebar";
@@ -61,45 +60,15 @@ async function describe(p: Params, localityName?: string) {
   return { category, place };
 }
 
-/**
- * The canonical URL of a category/place page. Spaces are written as %20,
- * exactly as lib/sitemap.ts writes them: URLSearchParams would write "+", and
- * Google then treats the sitemap URL and the canonical as two different pages
- * ("Alternate page with proper canonical tag" / "Google chose different canonical").
- */
-function canonicalSearchPath(category?: string, state?: string, city?: string) {
-  const parts = [
-    ["category", category],
-    ["state", state],
-    ["city", city],
-  ].filter((kv): kv is [string, string] => !!kv[1]);
-  return parts.length ? `/search?${parts.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : "/search";
-}
-
-/** The top-level category slug a category or sub-category belongs to. */
-async function topCategorySlug(slug: string): Promise<string | undefined> {
-  const tree = await getCategoryTree();
-  return tree.find((t) => t.slug === slug || t.children.some((c) => c.slug === slug))?.slug;
-}
+/** Filters that a category, city or locality page has an address for. */
+const HUB_PARAMS = ["category", "state", "city", "locality"];
+const OTHER_PARAMS = ["q", "minRating", "sort", "lat", "lng", "km", "verified", "reviewed", "review", "claim"];
 
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const { category, place } = await describe(searchParams);
-  // Category and city pages are worth indexing; free-text, rating, locality
-  // and near-me searches are not. Neither is an unknown category or a page
-  // with no listings yet: Google reports those as soft 404s.
-  const filtersOnly =
-    !searchParams.q && !searchParams.minRating && !searchParams.sort && !searchParams.locality && !searchParams.lat &&
-    !searchParams.verified && !searchParams.reviewed && !searchParams.review && !searchParams.claim;
-  // A landing page is indexed once a listing on it has a review, or when it
-  // is on the launch allowlist (Housing & stays in the launch cities) and
-  // lists something. Same rule as lib/sitemap.ts.
-  const scope = { category: category?.slug, state: searchParams.state, city: searchParams.city };
-  const topCategory = category ? (await topCategorySlug(category.slug)) : undefined;
-  const indexable =
-    filtersOnly &&
-    (!searchParams.category || !!category) &&
-    ((await countListings(scope, true)) > 0 ||
-      (isAllowlistedLanding(topCategory, searchParams.city, searchParams.state) && (await countListings(scope)) > 0));
+  // Category and city pages have their own addresses (app/[top]/[[...rest]]),
+  // so only the bare search page is indexed. Every filtered search is not.
+  const bare = [...HUB_PARAMS, ...OTHER_PARAMS].every((k) => !searchParams[k as keyof Params]);
   const where = ` ${place || "in India"}`;
   const title = category
     ? `${category.name}${where} — reviews and ratings | KiraayaSense`
@@ -112,12 +81,17 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
   return {
     title,
     description: `Compare ${subject}${where} on honest, proof-backed reviews from real customers, tenants and employees.`,
-    alternates: { canonical: canonicalSearchPath(category?.slug, searchParams.state, searchParams.city) },
-    robots: indexable ? undefined : { index: false, follow: true },
+    ...(bare ? { alternates: { canonical: "/search" } } : { robots: { index: false, follow: true } }),
   };
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
+  // A plain category, city or locality filter has its own page: send people
+  // and old links there for good.
+  if (OTHER_PARAMS.every((k) => !searchParams[k as keyof Params])) {
+    const hub = await hubForSearch(searchParams);
+    if (hub) permanentRedirect(hub);
+  }
   const near = parseNear(searchParams);
   const sortParam = SEARCH_SORTS.includes(searchParams.sort as SearchSort) ? (searchParams.sort as SearchSort) : undefined;
   const [categories, locations, results] = await Promise.all([
@@ -138,8 +112,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   ]);
   const localityName = locations.localities.find((l) => l.value === searchParams.locality)?.label;
   const { category, place } = await describe(searchParams, localityName);
-  // The visible heading follows the visitor's language; metadata and the
-  // FAQ below stay English so search engines see one stable version.
   const t = getT();
   const claimMode = searchParams.claim === "1";
   const reviewMode = searchParams.review === "1" && !claimMode;
@@ -159,32 +131,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const heading = searchParams.q
     ? `${t("search.resultsFor", { q: searchParams.q })}${shownPlace ? ` ${shownPlace}` : ""}`
     : `${category ? categoryName(t, category.slug, category.name) : t("search.all")}${shownPlace ? ` ${shownPlace}` : ""}`;
-
-  // Answer-shaped Q&A for category and place pages (GEO): AI answer engines
-  // quote these, and FAQPage markup tells them what each answer is for.
-  const subject = `${category ? category.name.toLowerCase() : "business"} ${place}`.trim();
-  const best = topRated(results);
-  const faq =
-    !searchParams.q && (category || place) && results.length > 0
-      ? [
-          {
-            q: `Which ${subject} has the best reviews?`,
-            a: best.length
-              ? `On KiraayaSense the best rated are ${best
-                  .map((p) => `${p.name} (${p.overallRating.toFixed(1)}/5 from ${p.approvedReviewCount} review${p.approvedReviewCount === 1 ? "" : "s"})`)
-                  .join(", ")}.`
-              : `No ${category ? `${category.name.toLowerCase()} listing` : "business"} ${place} has reviews on KiraayaSense yet. Be the first to write one.`.replace(/\s+/g, " "),
-          },
-          {
-            q: `How many ${category ? `${category.name.toLowerCase()} listings` : "businesses"} ${place} are on KiraayaSense?`.replace(/\s+/g, " "),
-            a:
-              results.length >= SEARCH_LIMIT
-                ? `More than ${SEARCH_LIMIT}. Filter by locality to see them all.`
-                : `${results.length}, of which ${results.filter((p) => p.approvedReviewCount > 0).length} have reviews and ${results.filter((p) => p.verifiedProofCount > 0).length} have verified reviews.`,
-          },
-          { q: "How are KiraayaSense ratings calculated?", a: HOW_RATINGS_WORK },
-        ]
-      : [];
 
   return (
     <main style={{ background: brand.navy, minHeight: "100vh" }}>
@@ -257,34 +203,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                   <PropertyCard key={p.id} property={p} intent={claimMode ? "claim" : reviewMode ? "review" : undefined} />
                 ))}
               </div>
-            )}
-            {faq.length > 0 && (
-              <section className="mt-10 rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
-                <h2 className="text-sm font-semibold text-[var(--ks-text)]">Quick answers</h2>
-                <dl className="mt-3 flex flex-col gap-4">
-                  {faq.map((f) => (
-                    <div key={f.q}>
-                      <dt className="text-sm font-medium text-[var(--ks-text)]">{f.q}</dt>
-                      <dd className="mt-1 text-sm text-[var(--ks-text-muted)]">{f.a}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {/* Structured data only once a listing here has a review (Phase 4 rule). */}
-                {results.some((p) => p.approvedReviewCount > 0) && (
-                <script
-                  type="application/ld+json"
-                  // "<" is escaped so a business name can't close the script tag.
-                  dangerouslySetInnerHTML={{
-                    __html: JSON.stringify({
-                      "@context": "https://schema.org",
-                      "@type": "FAQPage",
-                      url: SITE_URL + canonicalSearchPath(category?.slug, searchParams.state, searchParams.city),
-                      mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
-                    }).replace(/</g, "\\u003c"),
-                  }}
-                />
-                )}
-              </section>
             )}
             {results.length > 0 && (
               <p className="mt-6 text-center text-xs text-[var(--ks-text-faint)]">

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { getCategoryTree } from "@/lib/db/categories";
+import { hubPath } from "@/lib/hubPaths";
 import { getT } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/translate";
 
@@ -43,10 +44,10 @@ const ICONS: Record<string, LucideIcon> = {
 
 /** Launch cities for the flagship card's quick links (see lib/seoIndex.ts). */
 const FLAGSHIP_CITIES = [
-  { name: "Hyderabad", state: "Telangana", district: "Hyderabad" },
-  { name: "Delhi", state: "Delhi", district: "New Delhi" },
-  { name: "Mumbai", state: "Maharashtra", district: "Mumbai" },
-  { name: "Bengaluru", state: "Karnataka", district: "Bengaluru Urban" },
+  { name: "Hyderabad", city: "hyderabad" },
+  { name: "Delhi", city: "delhi" },
+  { name: "Mumbai", city: "mumbai" },
+  { name: "Bengaluru", city: "bengaluru" },
 ];
 const FLAGSHIP_SUBS = ["housing-pg", "housing-flat", "housing-hostel", "housing-co-living"];
 
@@ -74,7 +75,7 @@ export async function CategoryChips() {
             background: "linear-gradient(120deg, color-mix(in oklch, var(--ks-coral) 12%, var(--ks-bg-elevated)), var(--ks-bg-elevated) 70%)",
           }}
         >
-          <Link href="/search?category=housing" className="group flex items-start gap-3">
+          <Link href={hubPath({ top: "housing" })} className="group flex items-start gap-3">
             <span
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
               style={{ background: "color-mix(in oklch, var(--ks-coral) 18%, transparent)", color: "var(--ks-coral)" }}
@@ -96,7 +97,7 @@ export async function CategoryChips() {
               {subs.map((c) => (
                 <Link
                   key={c.slug}
-                  href={`/search?category=${c.slug}`}
+                  href={hubPath({ top: "housing", type: c.slug })}
                   className="rounded-full border px-3 py-1 text-xs font-semibold text-[var(--ks-text)] hover:border-[var(--ks-coral)]"
                   style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-elevated)" }}
                 >
@@ -108,7 +109,7 @@ export async function CategoryChips() {
               {FLAGSHIP_CITIES.map((c) => (
                 <Link
                   key={c.name}
-                  href={`/search?category=housing-pg&state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.district)}`}
+                  href={hubPath({ top: "housing", type: "housing-pg", city: c.city })}
                   className="hover:underline"
                   style={{ color: "var(--ks-coral)" }}
                 >
@@ -125,7 +126,7 @@ export async function CategoryChips() {
           return (
             <Link
               key={c.slug}
-              href={`/search?category=${c.slug}`}
+              href={hubPath({ top: c.slug })}
               className="flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-center transition-colors hover:border-[var(--ks-border-strong)]"
               style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
             >

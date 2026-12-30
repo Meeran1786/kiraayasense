@@ -83,9 +83,9 @@ export const GUIDES: Guide[] = [
       },
     ],
     links: [
-      { label: "PG reviews across India", href: "/search?category=housing-pg" },
-      { label: "Hostel reviews", href: "/search?category=housing-hostel" },
-      { label: "Review the PG you live in", href: "/search?category=housing-pg" },
+      { label: "PG reviews across India", href: "/housing-stays/pg" },
+      { label: "Hostel reviews", href: "/housing-stays/hostel" },
+      { label: "Review the PG you live in", href: "/housing-stays/pg" },
     ],
   },
   {
@@ -133,8 +133,8 @@ export const GUIDES: Guide[] = [
       },
     ],
     links: [
-      { label: "Flat and apartment reviews", href: "/search?category=housing-flat" },
-      { label: "Independent house reviews", href: "/search?category=housing-independent-house" },
+      { label: "Flat and apartment reviews", href: "/housing-stays/flat" },
+      { label: "Independent house reviews", href: "/housing-stays/independent-house" },
     ],
   },
   {
@@ -182,8 +182,8 @@ export const GUIDES: Guide[] = [
       },
     ],
     links: [
-      { label: "Hospital reviews", href: "/search?category=healthcare-hospital" },
-      { label: "Clinic reviews", href: "/search?category=healthcare-clinic" },
+      { label: "Hospital reviews", href: "/healthcare/hospital" },
+      { label: "Clinic reviews", href: "/healthcare/clinic" },
     ],
   },
 ];

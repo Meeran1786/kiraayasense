@@ -17,7 +17,17 @@ import { Footer } from "@/components/layout/Footer";
 import { SourceCredit } from "@/components/property/SourceCredit";
 import { brand } from "@/lib/brand";
 import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
-import { propertySummary } from "@/lib/geo";
+import { metricRange, propertyFaq, propertySummary, rentText } from "@/lib/geo";
+import { categoryPlural, schemaType } from "@/lib/categoryNouns";
+import { cityOf } from "@/lib/hubs";
+import { hubPath, slugify } from "@/lib/hubPaths";
+import { nearbyListings } from "@/lib/db/nearby";
+import { Breadcrumbs, type Crumb } from "@/components/seo/Breadcrumbs";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { KeyFacts, type KeyFact } from "@/components/seo/KeyFacts";
+import { QuickAnswers } from "@/components/seo/QuickAnswers";
+import { PropertyCard } from "@/components/property/PropertyCard";
+import { categoryName } from "@/lib/i18n/translate";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -59,13 +69,14 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 function structuredData(p: NonNullable<Awaited<ReturnType<typeof getPropertyById>>>) {
   return {
     "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+    "@type": schemaType(p.categorySlug),
     "@id": `${SITE_URL}/property/${p.id}`,
     name: p.name,
     url: `${SITE_URL}/property/${p.id}`,
     description: propertySummary(p),
     ...(p.photos.length ? { image: p.photos.slice(0, 5).map((u) => (u.startsWith("/") ? `${SITE_URL}${u}` : u)) } : {}),
     ...(p.website ? { sameAs: [p.website] } : {}),
+    ...(rentText(p) ? { priceRange: `${rentText(p)} a month` } : {}),
     address: {
       "@type": "PostalAddress",
       ...(p.address ? { streetAddress: p.address } : {}),
@@ -83,11 +94,12 @@ function structuredData(p: NonNullable<Awaited<ReturnType<typeof getPropertyById
             bestRating: 5,
             worstRating: 1,
           },
-          review: p.reviews.slice(0, 5).map((r) => ({
+          // Google needs a rating on every review it reads.
+          review: p.reviews.filter((r) => r.overall !== null).slice(0, 5).map((r) => ({
             "@type": "Review",
             datePublished: r.postedAt,
             author: { "@type": "Person", name: r.reviewer?.name ?? "KiraayaSense reviewer" },
-            ...(r.overall !== null ? { reviewRating: { "@type": "Rating", ratingValue: r.overall.toFixed(1), bestRating: 5, worstRating: 1 } } : {}),
+            reviewRating: { "@type": "Rating", ratingValue: r.overall!.toFixed(1), bestRating: 5, worstRating: 1 },
             reviewBody: r.reasons.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(" ").slice(0, 1000),
           })),
         }
@@ -119,20 +131,63 @@ export default async function PropertyDetailPage({
         })
       ).map((v) => v.reviewId)
     : [];
-  const relationships = await relationshipsForCategory(property.categoryId);
+  const [relationships, city, nearby] = await Promise.all([
+    relationshipsForCategory(property.categoryId),
+    cityOf(property.district, property.state),
+    nearbyListings(property),
+  ]);
   const viewerManages = session?.user?.id ? await managesProperty(session.user.id, property.id) : false;
   const following = await isFollowing(session?.user?.id, followKey.business(property.id));
   const t = getT();
 
+  const reviewed = property.approvedReviewCount > 0;
+  const score = property.overallRating.toFixed(1);
+  const range = metricRange(property);
+  const rent = rentText(property);
+  const verdict: KeyFact[] = reviewed
+    ? [
+        {
+          label: t("verdict.score"),
+          value:
+            property.verifiedProofCount === property.approvedReviewCount
+              ? t.n("verdict.scoreVerified", property.approvedReviewCount, { score })
+              : `${t.n("verdict.scoreValue", property.approvedReviewCount, { score })} (${t("prop.reviewsSplit", { verified: property.verifiedProofCount, unverified: property.unverifiedCount })})`,
+        },
+        ...(rent ? [{ label: t("verdict.rent"), value: `${rent} ${t(property.rentFromReviewers ? "prop.rentNote" : "prop.perMonth")}` }] : []),
+        ...(range
+          ? [
+              { label: t("verdict.best"), value: `${range.best.label} (${range.best.average.toFixed(1)})` },
+              // "Needs work" would be unfair to a lowest score that is still good.
+              { label: t(range.worst.average < 3.5 ? "verdict.needsWork" : "verdict.lowest"), value: `${range.worst.label} (${range.worst.average.toFixed(1)})` },
+            ]
+          : []),
+        { label: t("verdict.checks"), value: t("verdict.checksValue") },
+      ]
+    : [];
+
+  // Home > Housing & stays > Hyderabad > Gachibowli > this business.
+  const top = property.parentCategorySlug ?? property.categorySlug;
+  const type = property.parentCategorySlug ? property.categorySlug : null;
+  const locality = slugify(property.locality);
+  const crumbs: Crumb[] = [
+    { label: categoryName(t, top, property.parentCategoryName ?? property.categoryName), name: property.parentCategoryName ?? property.categoryName, path: hubPath({ top }) },
+    ...(city ? [{ label: city.name, path: hubPath({ top, city: city.slug }) }] : []),
+    ...(city && locality ? [{ label: property.locality, path: hubPath({ top, city: city.slug, locality }) }] : []),
+    { label: property.name, path: `/property/${property.id}` },
+  ];
+  const kind = t.locale === "en" ? categoryPlural(property.categorySlug) ?? property.categoryName : categoryName(t, property.categorySlug, property.categoryName);
+  const hubLinks = city
+    ? [
+        ...(locality ? [{ label: `${kind} ${t("search.inPlace", { place: property.locality })}`, path: hubPath({ top, type, city: city.slug, locality }) }] : []),
+        { label: `${kind} ${t("search.inPlace", { place: city.name })}`, path: hubPath({ top, type, city: city.slug }) },
+      ]
+    : [];
+
   return (
     <main style={{ background: brand.navy, minHeight: "100vh" }}>
-      {/* LocalBusiness + AggregateRating + Review data only once there is a review to describe. */}
+      {/* The business, AggregateRating + Review data only once there is a review to describe. */}
       {property.approvedReviewCount > 0 && (
-        <script
-          type="application/ld+json"
-          // "<" is escaped so a business name can't close the script tag.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(property)).replace(/</g, "\\u003c") }}
-        />
+        <JsonLd data={structuredData(property)} />
       )}
       <PropertyThumb tone={property.heroTone} name={property.name} src={property.photos[0]} housing={property.isHousing} className="h-56 w-full sm:h-72" />
       {property.photos.length > 1 && (
@@ -147,8 +202,11 @@ export default async function PropertyDetailPage({
       )}
 
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <div className="mb-4">
+          <Breadcrumbs crumbs={crumbs} />
+        </div>
         <div className="flex flex-col gap-6 lg:flex-row">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-bold text-[var(--ks-text)]">{property.name}</h1>
@@ -186,7 +244,8 @@ export default async function PropertyDetailPage({
               </div>
             </div>
 
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--ks-text-muted)]">{propertySummary(property)}</p>
+            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[var(--ks-text-muted)]" lang="en" dir="ltr">{propertySummary(property)}</p>
+            <KeyFacts title={t("verdict.title")} facts={verdict} />
 
             {!viewerManages && (
               <div className="mt-5">
@@ -256,6 +315,34 @@ export default async function PropertyDetailPage({
                 <ReviewList reviews={shownReviews} votedByViewer={votedByViewer} />
               )}
             </section>
+
+            <div className="mt-8">
+              <QuickAnswers faq={propertyFaq(property)} path={`/property/${property.id}`} markup={reviewed} />
+            </div>
+
+            {(nearby.length > 0 || hubLinks.length > 0) && (
+              <section className="mt-8">
+                <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">{t("nearby.title", { category: kind, place: property.locality })}</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {nearby.map((p) => (
+                    <PropertyCard key={p.id} property={p} />
+                  ))}
+                </div>
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {hubLinks.map((l) => (
+                    <li key={l.path}>
+                      <Link
+                        href={l.path}
+                        className="inline-flex rounded-full border px-3.5 py-2 text-xs font-semibold text-[var(--ks-text)] hover:border-[var(--ks-coral)]"
+                        style={{ borderColor: "var(--ks-border-strong)" }}
+                      >
+                        {l.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
 
           <div className="w-full shrink-0 lg:w-80">

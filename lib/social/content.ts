@@ -39,13 +39,13 @@ const CTAS: ((count: number) => Omit<Content, "ref" | "body"> & { body?: string 
     headline: "Lived in a PG, hostel or flat?",
     subline: "Rate it in 3 minutes",
     text: "Lived in a PG, hostel or flat? Rate it on KiraayaSense in 3 minutes so the next tenant knows what to expect. Owners can reply, but they can never delete a review.",
-    url: `${SITE_URL}/search?category=housing`,
+    url: `${SITE_URL}/housing-stays`,
   }),
   () => ({
     headline: "Hospital bill didn't add up?",
     subline: "Rate the hospital for the next family",
     text: "Had a hospital stay where the bill or the care didn't match what you were told? Rate the hospital on KiraayaSense so the next family knows what to expect.",
-    url: `${SITE_URL}/search?category=healthcare-hospital`,
+    url: `${SITE_URL}/healthcare/hospital`,
   }),
   (count) => ({
     headline: `${count.toLocaleString("en-IN")} businesses listed`,
@@ -57,7 +57,7 @@ const CTAS: ((count: number) => Omit<Content, "ref" | "body"> & { body?: string 
     headline: "Know your IT company before you join",
     subline: "Employees rate employers on KiraayaSense",
     text: "Joining an IT company? Read what employees say about pay, work hours and management, or rate a place you've worked. Free on KiraayaSense.",
-    url: `${SITE_URL}/search?category=it-ites`,
+    url: `${SITE_URL}/it-ites`,
   }),
 ];
 
