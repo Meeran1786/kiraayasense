@@ -540,7 +540,7 @@ model Property {
   ownerToolStats   OwnerToolStat[]
 
   @@unique([source, sourceRef])
-  @@index([status, categoryId])
+  @@index([status, categoryId, state, district]) // category pages for a city
   @@index([pincode])
   @@index([localityId])
   @@index([status, state, district, localityId]) // location filter and its counts
