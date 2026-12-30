@@ -8,6 +8,7 @@ import { reviewWeight, weightedAverage } from "@/lib/reviewWeights";
 import { RENT_QUESTION_KEY } from "@/lib/reviewValidation";
 import { isValidBusinessName, VALID_NAME_WHERE } from "@/lib/businessName";
 import { cityForDistrict, type MajorCity } from "@/lib/cities";
+import { searchLocalityWhere } from "@/lib/hubs";
 
 export type DataSourceKey = "USER" | "ADMIN" | "OSM" | "OVERTURE" | "MCA";
 
@@ -71,6 +72,7 @@ export interface DbProperty {
   parentCategoryName: string | null;
   isHousing: boolean;
   locality: string;
+  localityId: string;
   district: string;
   state: string;
   pincode: string;
@@ -310,6 +312,7 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     parentCategoryName: p.category.parent?.name ?? null,
     isHousing: (p.category.parent ?? p.category).slug === "housing",
     locality: p.locality.name,
+    localityId: p.localityId,
     district: p.district,
     state: p.state,
     pincode: p.pincode,
@@ -435,7 +438,10 @@ export async function searchProperties(filters: SearchFilters): Promise<DbProper
   }
   if (filters.state) where.state = filters.state;
   if (filters.city) where.district = filters.city;
-  if (filters.locality && /^[0-9a-f-]{36}$/i.test(filters.locality)) where.localityId = filters.locality;
+  if (filters.locality && /^[0-9a-f-]{36}$/i.test(filters.locality)) {
+    const top = filters.category ? await prisma.category.findUnique({ where: { slug: filters.category }, select: { slug: true, parent: { select: { slug: true } } } }) : null;
+    where.AND = [await searchLocalityWhere(filters.locality, top?.parent?.slug ?? top?.slug ?? null)];
+  }
   if (filters.verifiedOnly) {
     where.reviews = { some: { status: "APPROVED", proofs: { some: { status: "APPROVED" } } } };
   } else if (filters.reviewedOnly) {

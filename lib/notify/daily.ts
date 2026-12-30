@@ -8,6 +8,7 @@ import { sendEmail } from "./email";
 import { sendTemplate } from "./whatsapp";
 import { sendPush } from "./push";
 import { followKey } from "@/lib/follows";
+import { followedLocalityIds } from "@/lib/hubs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -133,13 +134,14 @@ export async function runFollowDigest(since: Date, now = new Date()): Promise<nu
   // whether on approval or when proof was added later.
   const events = await prisma.pointEvent.findMany({
     where: { kind: "VERIFIED_REVIEW", createdAt: { gt: since, lte: now }, review: { is: { status: "APPROVED" } } },
-    select: { review: { select: { userId: true, property: { select: { id: true, localityId: true, district: true, state: true } } } } },
+    select: { review: { select: { userId: true, property: { select: { id: true, name: true, localityId: true, district: true, state: true, category: { select: { slug: true, parent: { select: { slug: true } } } } } } } } },
   });
   const byKey = new Map<string, { userId: string; propertyId: string }[]>();
   for (const { review } of events) {
     if (!review) continue;
     const p = review.property;
-    for (const key of [followKey.locality(p.localityId), followKey.city(p.district, p.state)])
+    const localityIds = await followedLocalityIds(p, p.category.parent?.slug ?? p.category.slug);
+    for (const key of [...localityIds.map(followKey.locality), followKey.city(p.district, p.state)])
       byKey.set(key, [...(byKey.get(key) ?? []), { userId: review.userId, propertyId: p.id }]);
   }
   if (byKey.size === 0) return 0;

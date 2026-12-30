@@ -67,7 +67,7 @@ export function hubSummary(h: Hub, f: HubFacts): string {
     ? ` ${num(f.reviewed)} ${f.reviewed === 1 ? "has" : "have"} reviews.${best ? ` The highest rated is ${ratingOf(best)}.` : ""}`
     : " None has a review yet.";
   const areas = !h.locality && f.localities.length > 1 ? ` The most listings are in ${list(f.localities.slice(0, 3).map((l) => l.label))}.` : "";
-  return `KiraayaSense lists ${num(f.listings)} ${noun} in ${hubPlace(h)}.${reviewed}${rentLine(f.results)}${areas} Every review is checked by a moderator, and reviews backed by a bill or UPI payment are marked Verified.`;
+  return `KiraayaSense lists ${num(f.listings)} ${noun} in ${h.locality?.area ? "and around " : ""}${hubPlace(h)}.${reviewed}${rentLine(f.results)}${areas} Every review is checked by a moderator, and reviews backed by a bill or UPI payment are marked Verified.`;
 }
 
 export function hubDescription(h: Hub, listings: number, reviewed: number): string {
