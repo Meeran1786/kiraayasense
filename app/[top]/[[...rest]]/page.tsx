@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { hubCounts, hubLinks, hubWhere, resolveHub, type Hub, type HubLink } from "@/lib/hubs";
 import { hubPath } from "@/lib/hubPaths";
-import { hubDescription, hubFaq, hubHeading, hubPlace, hubSummary, hubTitle } from "@/lib/hubContent";
+import { hubDescription, hubFaq, hubHeading, hubPlace, hubRent, hubSummary, hubTitle } from "@/lib/hubContent";
 import { isHubIndexable } from "@/lib/seoIndex";
 import { listReviewedFirst } from "@/lib/db/properties";
 import { locationOptions } from "@/lib/db/locations";
@@ -13,10 +13,13 @@ import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 import { PropertyCard } from "@/components/property/PropertyCard";
 import { FilterSidebar } from "@/components/search/FilterSidebar";
 import { Breadcrumbs, type Crumb } from "@/components/seo/Breadcrumbs";
+import { KeyFacts, type KeyFact } from "@/components/seo/KeyFacts";
+import { QuickAnswers } from "@/components/seo/QuickAnswers";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Footer } from "@/components/layout/Footer";
 import { brand } from "@/lib/brand";
 import { getT } from "@/lib/i18n/server";
+import { topRated } from "@/lib/geo";
 import { categoryName } from "@/lib/i18n/translate";
 
 /**
@@ -87,6 +90,26 @@ export default async function HubPage(props: Props) {
     ...(hub.locality ? [{ label: hub.locality.name, path: hub.path }] : []),
   ];
 
+  const best = topRated(results, 1)[0];
+  const rent = hubRent(results);
+  const verified = results.reduce((n, p) => n + p.verifiedProofCount, 0);
+  const keyFacts: KeyFact[] = best
+    ? [
+        { label: t("hub.listed"), value: t("hub.listedValue", { n: counts.listings.toLocaleString("en-IN"), reviewed: counts.reviewed.toLocaleString("en-IN") }) },
+        {
+          label: t("hub.topRated"),
+          value: (
+            <>
+              <Link href={`/property/${best.id}`} className="underline">{best.name}</Link> {t.n("verdict.scoreValue", best.approvedReviewCount, { score: best.overallRating.toFixed(1) })}
+            </>
+          ),
+        },
+        ...(rent ? [{ label: t("verdict.rent"), value: `₹${rent.min.toLocaleString("en-IN")}–₹${rent.max.toLocaleString("en-IN")} ${t("prop.rentNote")}` }] : []),
+        ...(verified ? [{ label: t("verdict.verified"), value: t.n("count.review", verified) }] : []),
+        { label: t("verdict.checks"), value: t("verdict.checksValue") },
+      ]
+    : [];
+
   return (
     <main style={{ background: brand.navy, minHeight: "100vh" }}>
       {results.length > 0 && (
@@ -107,6 +130,7 @@ export default async function HubPage(props: Props) {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--ks-text-muted)]" lang="en" dir="ltr">
           {hubSummary(hub, facts)}
         </p>
+        <KeyFacts title={t("verdict.title")} facts={keyFacts} />
 
         <div className="mt-6 flex flex-col gap-6 sm:flex-row">
           <Suspense fallback={null}>
@@ -146,29 +170,9 @@ export default async function HubPage(props: Props) {
               </p>
             )}
 
-            {faq.length > 0 && (
-              <section className="mt-10 rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }} lang="en" dir="ltr">
-                <h2 className="text-sm font-semibold text-[var(--ks-text)]">Quick answers</h2>
-                <dl className="mt-3 flex flex-col gap-4">
-                  {faq.map((f) => (
-                    <div key={f.q}>
-                      <dt className="text-sm font-medium text-[var(--ks-text)]">{f.q}</dt>
-                      <dd className="mt-1 text-sm text-[var(--ks-text-muted)]">{f.a}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {counts.reviewed > 0 && (
-                  <JsonLd
-                    data={{
-                      "@context": "https://schema.org",
-                      "@type": "FAQPage",
-                      url: `${SITE_URL}${hub.path}`,
-                      mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
-                    }}
-                  />
-                )}
-              </section>
-            )}
+            <div className="mt-10">
+              <QuickAnswers faq={faq} path={hub.path} markup={counts.reviewed > 0} />
+            </div>
             <div className="mt-8">
               <LinkRow title={t("hub.cities")} links={links.cities} />
             </div>

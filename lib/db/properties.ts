@@ -66,6 +66,8 @@ export interface DbProperty {
   name: string;
   categoryId: string;
   categoryName: string;
+  categorySlug: string;
+  parentCategorySlug: string | null;
   parentCategoryName: string | null;
   isHousing: boolean;
   locality: string;
@@ -87,6 +89,8 @@ export interface DbProperty {
   /** approvedReviewCount - verifiedProofCount. */
   unverifiedCount: number;
   metrics: DbMetric[];
+  /** Answers to "Was your deposit returned in full?", one per reviewer. */
+  depositReturned: { yes: number; total: number };
   heroTone: string;
   /** Approved review photos, newest first (at most 12). The first is the cover. */
   photos: string[];
@@ -157,6 +161,8 @@ function formatFact(answer: PropertyWithRelations["reviews"][number]["answers"][
   return null;
 }
 
+const DEPOSIT_QUESTION_KEY = "DEPOSIT_RETURNED";
+
 /** Reviewers who must share their rent before a range is shown, so nobody's own rent can be read from it. */
 export const MIN_RENT_ANSWERS = 3;
 
@@ -178,6 +184,7 @@ function rentRange(rents: number[], p: { approxRentMin: number | null; approxRen
 function hydrateProperty(p: PropertyWithRelations): DbProperty {
   const totals = new Map<string, { label: string; order: number; sum: number; count: number }>();
   const rents: number[] = [];
+  const depositReturned = { yes: 0, total: 0 };
   const scored: { stars: number; weight: number }[] = [];
 
   // Reviews come newest first. A reviewer's first one here is their latest
@@ -209,6 +216,10 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
         continue;
       }
       if (isLatest && answer.questionKey === RENT_QUESTION_KEY && answer.numberValue) rents.push(answer.numberValue);
+      if (isLatest && answer.questionKey === DEPOSIT_QUESTION_KEY && answer.boolValue !== null) {
+        depositReturned.total += 1;
+        if (answer.boolValue) depositReturned.yes += 1;
+      }
       const value = formatFact(answer);
       // Rent is shown only as the business's range, never per review.
       if (value !== null && answer.questionKey !== RENT_QUESTION_KEY) facts.push({ label: answer.question.label, value });
@@ -294,6 +305,8 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     name: p.name,
     categoryId: p.categoryId,
     categoryName: p.category.name,
+    categorySlug: p.category.slug,
+    parentCategorySlug: p.category.parent?.slug ?? null,
     parentCategoryName: p.category.parent?.name ?? null,
     isHousing: (p.category.parent ?? p.category).slug === "housing",
     locality: p.locality.name,
@@ -310,6 +323,7 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     verifiedProofCount: verifiedRaters,
     unverifiedCount: raters - verifiedRaters,
     metrics,
+    depositReturned,
     heroTone: heroToneFor(p.name),
     photos: all.flatMap((r) => r.photoUrls).slice(0, 12),
     reviews,

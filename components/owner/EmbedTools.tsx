@@ -31,7 +31,8 @@ function Snippet({ label, code }: { label: string; code: string }) {
 /** Copy-paste code for the rating badge and the reviews widget. */
 export function EmbedTools({ siteUrl, propertyId, name }: { siteUrl: string; propertyId: string; name: string }) {
   const page = `${siteUrl}/property/${propertyId}`;
-  const alt = `${name} reviews on KiraayaSense`.replace(/"/g, "&quot;");
+  // The badge image's alt text is the link's anchor text, so it names the business plainly.
+  const alt = `Reviews of ${name} on KiraayaSense`.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const badge = `<a href="${page}" target="_blank" rel="noopener"><img src="${siteUrl}/badge/${propertyId}" alt="${alt}" height="22"></a>`;
   const widget = `<iframe src="${siteUrl}/embed/${propertyId}" title="${alt}" width="100%" height="380" style="border:0;max-width:420px" loading="lazy"></iframe>`;
   return (

@@ -1,5 +1,6 @@
 import type { DbProperty } from "@/lib/db/properties";
 import type { Hub, HubLink } from "@/lib/hubs";
+import { categoryPlural } from "@/lib/categoryNouns";
 import { HOW_RATINGS_WORK, topRated } from "@/lib/geo";
 
 /**
@@ -8,48 +9,17 @@ import { HOW_RATINGS_WORK, topRated } from "@/lib/geo";
  * quote these, so each states a fact with its number.
  */
 
-/** Plurals for names that take one; the rest ("Insurance", "Cleaning") read fine as they are. */
-const PLURALS: Record<string, string> = {
-  "housing-pg": "PGs",
-  "housing-flat": "Flats and apartments",
-  "housing-independent-house": "Independent houses",
-  "housing-hostel": "Hostels",
-  "housing-hotel-budget": "Budget hotels",
-  "housing-hotel-luxury": "Luxury hotels",
-  "housing-serviced-apartment": "Serviced apartments",
-  "housing-co-living": "Co-living spaces",
-  "education-school": "Schools",
-  "education-college-university": "Colleges and universities",
-  "education-coaching-institute": "Coaching institutes",
-  "healthcare-hospital": "Hospitals",
-  "healthcare-clinic": "Clinics",
-  "healthcare-diagnostic-lab": "Diagnostic labs",
-  "healthcare-pharmacy": "Pharmacies",
-  "healthcare-veterinary-clinic": "Veterinary clinics",
-  "food-hospitality-restaurant": "Restaurants",
-  "food-hospitality-cafe": "Cafes",
-  "food-hospitality-bakery": "Bakeries",
-  "food-hospitality-sweet-shop": "Sweet shops",
-  "food-hospitality-banquet-hall": "Banquet halls",
-  "personal-care-salon-barber": "Salons and barbers",
-  "personal-care-gym-fitness": "Gyms and fitness centres",
-  "banking-finance-bank": "Banks",
-  "automotive-dealership": "Vehicle dealerships",
-  "automotive-service-centre": "Vehicle service centres",
-  "ecommerce-retail-supermarket": "Supermarkets",
-  "ecommerce-retail-electronics-store": "Electronics stores",
-};
-
 const num = (n: number) => n.toLocaleString("en-IN");
 const lowerFirst = (s: string) => (/^[A-Z][A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 export function hubNoun(h: Hub): string {
-  return h.type ? PLURALS[h.type.slug] ?? h.type.name : h.top.name;
+  return h.type ? categoryPlural(h.type.slug) ?? h.type.name : h.top.name;
 }
 
 /** For use after a number or in a sentence: "PGs", "healthcare listings". */
 function hubItems(h: Hub): string {
-  return h.type && PLURALS[h.type.slug] ? lowerFirst(PLURALS[h.type.slug]) : `${lowerFirst(hubNoun(h))} listings`;
+  const many = h.type && categoryPlural(h.type.slug);
+  return many ? lowerFirst(many) : `${lowerFirst(hubNoun(h))} listings`;
 }
 
 /** "Gachibowli, Hyderabad", "Hyderabad" or "India". */
@@ -75,11 +45,17 @@ interface HubFacts {
 
 const ratingOf = (p: DbProperty) => `${p.name} (${p.overallRating.toFixed(1)}/5 from ${p.approvedReviewCount} review${p.approvedReviewCount === 1 ? "" : "s"})`;
 
-function rentLine(results: DbProperty[]): string {
+/** The rent range across listings whose reviewers shared theirs. */
+export function hubRent(results: DbProperty[]) {
   const rents = results.filter((p) => p.rentFromReviewers);
-  if (!rents.length) return "";
-  const min = Math.min(...rents.map((p) => p.approxRentMin!));
-  const max = Math.max(...rents.map((p) => p.approxRentMax!));
+  if (!rents.length) return null;
+  return { min: Math.min(...rents.map((p) => p.approxRentMin!)), max: Math.max(...rents.map((p) => p.approxRentMax!)), rents };
+}
+
+function rentLine(results: DbProperty[]): string {
+  const r = hubRent(results);
+  if (!r) return "";
+  const { min, max, rents } = r;
   return ` Reviewers report monthly rent of ₹${num(min)} to ₹${num(max)} at ${rents.length === 1 ? rents[0].name : `${rents.length} of them`}.`;
 }
 
