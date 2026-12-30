@@ -31,3 +31,13 @@ export function staleCache<T>(ttlMs: number, load: () => Promise<T>): () => Prom
     return value;
   };
 }
+
+/** The same, with one answer per key. Only for keys from a short fixed list, never raw visitor input. */
+export function staleCacheBy<T>(ttlMs: number, load: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const byKey = new Map<string, () => Promise<T>>();
+  return (key) => {
+    let get = byKey.get(key);
+    if (!get) byKey.set(key, (get = staleCache(ttlMs, () => load(key))));
+    return get();
+  };
+}

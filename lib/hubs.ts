@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { staleCacheBy } from "@/lib/staleCache";
 import { VALID_NAME_WHERE } from "@/lib/businessName";
 import { cityForDistrict } from "@/lib/cities";
 import { areasOf, areasOfCity, areaWhere, type ResolvedArea } from "@/lib/areas";
@@ -232,6 +233,15 @@ export interface HubLink {
   count: number;
 }
 
+/** Listings per district in some categories (ids joined by commas), up to ten minutes old: it only feeds links. */
+const countsByDistrict = staleCacheBy(TTL_MS, (categoryIds) =>
+  prisma.property.groupBy({
+    by: ["state", "district"],
+    where: { ...LIVE, categoryId: { in: categoryIds.split(",") } },
+    _count: { _all: true },
+  })
+);
+
 /** Links from a hub to its neighbours, so visitors and crawlers can move between them. */
 export async function hubLinks(h: Hub): Promise<{ types: (HubLink & { slug: string })[]; cities: HubLink[]; localities: HubLink[] }> {
   const base = { top: h.top.slug, type: h.type?.slug };
@@ -239,7 +249,7 @@ export async function hubLinks(h: Hub): Promise<{ types: (HubLink & { slug: stri
     // Other types in the same place.
     prisma.property.groupBy({ by: ["categoryId"], where: hubWhere({ ...h, type: null }), _count: { _all: true } }),
     // The same category in other cities.
-    h.locality ? [] : prisma.property.groupBy({ by: ["state", "district"], where: hubWhere({ ...h, city: null, locality: null }), _count: { _all: true } }),
+    h.locality ? [] : countsByDistrict(h.type ? h.type.id : [h.top.id, ...h.top.children.map((c) => c.id)].join(",")),
     h.city ? prisma.property.groupBy({ by: ["localityId"], where: hubWhere({ ...h, locality: null }), _count: { _all: true } }) : [],
   ]);
 
