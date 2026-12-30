@@ -10,4 +10,10 @@ const nextConfig = {
   eslint: { ignoreDuringBuilds: process.env.SKIP_BUILD_CHECKS === "1" },
 };
 
+// Sitemap files that search engines may still ask for by their old names.
+nextConfig.redirects = async () => [
+  { source: "/sitemaps/static.xml", destination: "/sitemap-hubs.xml", permanent: true },
+  { source: "/sitemaps/:file(businesses-\\d+\\.xml)", destination: "/sitemap-businesses.xml", permanent: true },
+];
+
 module.exports = nextConfig;

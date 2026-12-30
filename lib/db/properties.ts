@@ -360,6 +360,30 @@ export async function getPropertyById(id: string): Promise<DbProperty | null> {
 
 export const SEARCH_LIMIT = 60;
 
+/**
+ * Listings matching `where`, the most reviewed first. Nearly every listing
+ * has no reviews, so those are loaded without the review tables: that keeps
+ * pages covering tens of thousands of listings quick.
+ */
+export async function listReviewedFirst(where: Prisma.PropertyWhereInput, limit: number, reviewedOnly = false): Promise<DbProperty[]> {
+  const reviewed = await prisma.property.findMany({
+    where: { AND: [where, { reviews: { some: { status: "APPROVED" } } }] },
+    include: propertyInclude,
+    orderBy: [{ reviews: { _count: "desc" } }, { name: "asc" }],
+    take: limit,
+  });
+  const rest =
+    reviewedOnly || reviewed.length >= limit
+      ? []
+      : await prisma.property.findMany({
+          where: { AND: [where, { reviews: { none: { status: "APPROVED" } } }] },
+          include: { locality: true, category: { include: { parent: true } } },
+          orderBy: { name: "asc" },
+          take: limit - reviewed.length,
+        });
+  return [...reviewed, ...rest.map((p) => ({ ...p, reviews: [] }))].filter((p) => isValidBusinessName(p.name)).map(hydrateProperty);
+}
+
 export interface SearchFilters {
   q?: string;
   category?: string; // category or sub-category slug
@@ -377,23 +401,6 @@ export interface SearchFilters {
 
 export type SearchSort = "rating_desc" | "review_count_desc" | "newest" | "nearest";
 export const SEARCH_SORTS: SearchSort[] = ["rating_desc", "review_count_desc", "newest", "nearest"];
-
-/**
- * Published listings on a category / state / city page. Used to keep empty
- * pages out of search results, where Google reports them as soft 404s.
- */
-export async function countListings(
-  filters: Pick<SearchFilters, "category" | "state" | "city">,
-  /** Only listings with at least one approved review (for the noindex rule). */
-  reviewedOnly = false
-): Promise<number> {
-  const where: Prisma.PropertyWhereInput = { status: "APPROVED", ...VALID_NAME_WHERE };
-  if (reviewedOnly) where.reviews = { some: { status: "APPROVED" } };
-  if (filters.category) where.categoryId = { in: await categoryIdsForSlug(filters.category) };
-  if (filters.state) where.state = filters.state;
-  if (filters.city) where.district = filters.city;
-  return prisma.property.count({ where });
-}
 
 export async function searchProperties(filters: SearchFilters): Promise<DbProperty[]> {
   const where: Prisma.PropertyWhereInput = { status: "APPROVED", ...VALID_NAME_WHERE };
@@ -431,7 +438,8 @@ export async function searchProperties(filters: SearchFilters): Promise<DbProper
 
   // Imported data puts tens of thousands of listings in a city, so only the
   // most-reviewed matches are loaded and ranked here.
-  const properties = await prisma.property.findMany({
+  const plainOrder = filters.sort !== "newest" && filters.sort !== "nearest";
+  const properties = plainOrder ? [] : await prisma.property.findMany({
     where,
     include: propertyInclude,
     orderBy: filters.sort === "newest" ? { createdAt: "desc" } : [{ reviews: { _count: "desc" } }, { name: "asc" }],
@@ -439,7 +447,9 @@ export async function searchProperties(filters: SearchFilters): Promise<DbProper
     take: nearOrder && filters.sort === "nearest" ? undefined : SEARCH_LIMIT,
   });
 
-  let results = properties.filter((p) => isValidBusinessName(p.name)).map(hydrateProperty);
+  let results = plainOrder
+    ? await listReviewedFirst(where, SEARCH_LIMIT, !!filters.minRating)
+    : properties.filter((p) => isValidBusinessName(p.name)).map(hydrateProperty);
 
   if (filters.minRating) {
     results = results.filter((p) => p.overallRating >= filters.minRating!);

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { GUIDES } from "@/lib/guides";
 import { getCategoryTree } from "@/lib/db/categories";
 import { HOW_RATINGS_WORK } from "@/lib/geo";
+import { hubPath } from "@/lib/hubPaths";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 /**
@@ -45,12 +46,12 @@ export async function GET() {
     "## Categories",
     "",
     ...tree.map(
-      (c) => `- [${c.name}](${q({ category: c.slug })}): ${c.children.map((s) => `[${s.name}](${q({ category: s.slug })})`).join(", ")}`
+      (c) => `- [${c.name}](${SITE_URL}${hubPath({ top: c.slug })}): ${c.children.map((s) => `[${s.name}](${SITE_URL}${hubPath({ top: c.slug, type: s.slug })})`).join(", ")}`
     ),
     "",
     "## Cities",
     "",
-    "Add `&category=<slug>` to any city link to narrow it, for example PGs in a city.",
+    "For one category in a city, add the city to the category address, for example https://kiraayasense.com/housing-stays/pg/hyderabad, and a locality after it, for example /housing-stays/pg/hyderabad/gachibowli.",
     "",
     ...cities
       .filter((c) => c.state && c.district)

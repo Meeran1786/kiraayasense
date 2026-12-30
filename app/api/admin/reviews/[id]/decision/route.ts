@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { awardApprovedReview } from "@/lib/rewards";
 import { onReviewDecided } from "@/lib/notify/events";
+import { hubPathsForProperty } from "@/lib/hubs";
 import { pingIndexNow } from "@/lib/indexnow";
 
 const decisionSchema = z.discriminatedUnion("decision", [
@@ -77,7 +78,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   });
 
   onReviewDecided(review.id, input.decision === "APPROVE");
-  // The business page now has a new review (and may have just become indexable).
-  if (input.decision === "APPROVE") pingIndexNow([`/property/${review.propertyId}`]);
+  // The business page and the category, city and locality pages listing it now
+  // show a new review (and may have just become indexable).
+  if (input.decision === "APPROVE") {
+    const hubs = await hubPathsForProperty(review.propertyId).catch(() => []);
+    pingIndexNow([`/property/${review.propertyId}`, ...hubs]);
+  }
   return NextResponse.json({ ok: true });
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, LocateFixed, SlidersHorizontal, X } from "lucide-react";
 import type { CategoryNode } from "@/lib/db/categories";
 import type { LocationOptions } from "@/lib/db/locations";
@@ -11,11 +11,20 @@ import { categoryName } from "@/lib/i18n/translate";
 const RADII = [2, 5, 10, 25];
 const FILTER_KEYS = ["category", "minRating", "state", "city", "locality", "lat", "lng", "km", "verified", "reviewed"];
 
-export function FilterSidebar({ categories, locations }: { categories: CategoryNode[]; locations: LocationOptions }) {
+export function FilterSidebar({
+  categories,
+  locations,
+  base,
+}: {
+  categories: CategoryNode[];
+  locations: LocationOptions;
+  /** On a city or locality page, the filters its address stands for. */
+  base?: Record<string, string>;
+}) {
   const router = useRouter();
   const t = useT();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const query = useSearchParams();
+  const searchParams = useMemo(() => new URLSearchParams({ ...base, ...Object.fromEntries(query.entries()) }), [base, query]);
   const [open, setOpen] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
@@ -43,7 +52,7 @@ export function FilterSidebar({ categories, locations }: { categories: CategoryN
       if (value === null || value === "") params.delete(key);
       else params.set(key, value);
     }
-    router.push(`${pathname}?${params.toString()}`);
+    router.push(`/search?${params.toString()}`);
   };
 
   const useMyLocation = () => {
@@ -80,7 +89,7 @@ export function FilterSidebar({ categories, locations }: { categories: CategoryN
     const params = new URLSearchParams(searchParams.toString());
     FILTER_KEYS.forEach((k) => params.delete(k));
     if (params.get("sort") === "nearest") params.delete("sort");
-    router.push(`${pathname}?${params.toString()}`);
+    router.push(`/search?${params.toString()}`);
   };
 
   return (

@@ -12,6 +12,7 @@ import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { ModeSwitch } from "@/components/layout/ModeSwitch";
 import { useMode } from "@/lib/modeContext";
 import { useT } from "@/lib/i18n/client";
+import { hubPath } from "@/lib/hubPaths";
 import { brand, brandGradient } from "@/lib/brand";
 
 export function Header({ navCategories }: { navCategories: { slug: string; name: string }[] }) {
@@ -82,7 +83,7 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
             {!business && navCategories.slice(0, 2).map((c) => (
               <Link
                 key={c.slug}
-                href={`/search?category=${c.slug}`}
+                href={hubPath({ top: c.slug })}
                 // Only on wide screens: the Customer / Business switch needs the room more.
                 className="hidden whitespace-nowrap text-xs font-medium text-[var(--ks-text-muted)] transition-colors hover:text-[var(--ks-text)] 2xl:inline"
               >

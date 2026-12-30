@@ -34,7 +34,7 @@ export default async function ComparePage({ searchParams }: { searchParams: { id
           <GitCompareArrows size={32} className="mx-auto" style={{ color: "var(--ks-coral)" }} />
           <h1 className="mt-3 text-xl font-bold text-[var(--ks-text)]">{t("compare.title")}</h1>
           <p className="mt-2 text-sm text-[var(--ks-text-muted)]">{t("compare.empty")}</p>
-          <Link href="/search?category=housing" className="mt-5 inline-flex rounded-xl px-5 py-2.5 text-sm font-bold text-slate-950" style={{ background: brandGradient }}>
+          <Link href="/housing-stays" className="mt-5 inline-flex rounded-xl px-5 py-2.5 text-sm font-bold text-slate-950" style={{ background: brandGradient }}>
             {t("compare.browse")}
           </Link>
         </div>
