@@ -33,7 +33,7 @@ export function propertySummary(p: DbProperty): string {
     text += ` Reviewers rate it highest for ${lower(best.label)} (${best.average.toFixed(1)}) and lowest for ${lower(worst.label)} (${worst.average.toFixed(1)}).`;
   }
   if (p.isHousing && p.approxRentMin !== null && p.approxRentMax !== null) {
-    text += ` Reviewers report rent of ₹${p.approxRentMin.toLocaleString("en-IN")}–₹${p.approxRentMax.toLocaleString("en-IN")} a month.`;
+    text += ` ${p.rentFromReviewers ? "Reviewers report rent of" : "Rent is listed at"} ₹${p.approxRentMin.toLocaleString("en-IN")}–₹${p.approxRentMax.toLocaleString("en-IN")} a month.`;
   }
   return text;
 }

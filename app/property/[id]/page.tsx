@@ -171,7 +171,7 @@ export default async function PropertyDetailPage({
                   <p className="mt-1 flex items-center gap-1 text-sm" style={{ color: "var(--ks-text-faint)" }}>
                     <IndianRupee size={13} />
                     {property.approxRentMin.toLocaleString("en-IN")}–{property.approxRentMax.toLocaleString("en-IN")}
-                    <span className="text-xs text-[var(--ks-text-faint)]">{t("prop.rentNote")}</span>
+                    <span className="text-xs text-[var(--ks-text-faint)]">{t(property.rentFromReviewers ? "prop.rentNote" : "prop.perMonth")}</span>
                   </p>
                 )}
               </div>

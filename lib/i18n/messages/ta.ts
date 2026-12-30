@@ -74,6 +74,7 @@ const ta: Partial<Messages> = {
   "filter.noGeo": "உங்கள் உலாவியால் இருப்பிடத்தைப் பகிர முடியாது.",
   "filter.geoDenied": "இருப்பிட அனுமதி மறுக்கப்பட்டது. அதற்குப் பதிலாக ஒரு நகரத்தைத் தேர்ந்தெடுக்கவும்.",
 
+  "prop.perMonth": "/மாதம்",
   "prop.rentNote": "/மாதம், மதிப்பாய்வாளர்கள் தெரிவித்தது",
   "prop.share": "பகிர்",
   "prop.shareText": "KiraayaSense இல் {name} பற்றிய மதிப்புரைகள்",

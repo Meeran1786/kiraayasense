@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { RelationshipKey } from "@/lib/relationships";
 import { CategoryManager, type AdminCategory } from "./CategoryManager";
@@ -41,6 +42,9 @@ export default async function AdminCategoriesPage() {
         categories disappear from menus and search filters; their businesses stay reachable by link. Only a super
         admin can save changes.
       </p>
+      <Link href="/admin/categories/pgs" className="mt-2 inline-block text-sm font-semibold text-[var(--ks-coral)] hover:underline">
+        Find PGs filed as hostels or hotels →
+      </Link>
       <div className="mt-6">
         <CategoryManager categories={categories} />
       </div>

@@ -74,6 +74,7 @@ const mr: Partial<Messages> = {
   "filter.noGeo": "तुमचा ब्राउझर ठिकाण शेअर करू शकत नाही.",
   "filter.geoDenied": "ठिकाणाची परवानगी नाकारली. त्याऐवजी शहर निवडा.",
 
+  "prop.perMonth": "/महिना",
   "prop.rentNote": "/महिना, पुनरावलोकनकर्त्यांनी सांगितलेले",
   "prop.share": "शेअर करा",
   "prop.shareText": "KiraayaSense वर {name} ची पुनरावलोकने",

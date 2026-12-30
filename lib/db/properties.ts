@@ -5,6 +5,7 @@ import { nearbyPropertyIds } from "@/lib/db/locations";
 import type { RelationshipKey } from "@/lib/relationships";
 import type { Prisma } from "@prisma/client";
 import { reviewWeight, weightedAverage } from "@/lib/reviewWeights";
+import { RENT_QUESTION_KEY } from "@/lib/reviewValidation";
 import { isValidBusinessName, VALID_NAME_WHERE } from "@/lib/businessName";
 import { cityForDistrict, type MajorCity } from "@/lib/cities";
 
@@ -77,6 +78,8 @@ export interface DbProperty {
   ownerVerified: boolean;
   approxRentMin: number | null;
   approxRentMax: number | null;
+  /** The range comes from reviewers' answers, not from an admin. */
+  rentFromReviewers: boolean;
   /** Weighted average of each reviewer's latest overall rating; see lib/reviewWeights.ts. */
   overallRating: number;
   approvedReviewCount: number;
@@ -154,8 +157,27 @@ function formatFact(answer: PropertyWithRelations["reviews"][number]["answers"][
   return null;
 }
 
+/** Reviewers who must share their rent before a range is shown, so nobody's own rent can be read from it. */
+export const MIN_RENT_ANSWERS = 3;
+
+/**
+ * Rent range from reviewers' answers, rounded outwards to ₹500 so its ends
+ * aren't anyone's exact rent; the admin-entered range until there are enough.
+ */
+function rentRange(rents: number[], p: { approxRentMin: number | null; approxRentMax: number | null }) {
+  if (rents.length >= MIN_RENT_ANSWERS) {
+    return {
+      approxRentMin: Math.floor(Math.min(...rents) / 500) * 500,
+      approxRentMax: Math.ceil(Math.max(...rents) / 500) * 500,
+      rentFromReviewers: true,
+    };
+  }
+  return { approxRentMin: p.approxRentMin || null, approxRentMax: p.approxRentMax || null, rentFromReviewers: false };
+}
+
 function hydrateProperty(p: PropertyWithRelations): DbProperty {
   const totals = new Map<string, { label: string; order: number; sum: number; count: number }>();
+  const rents: number[] = [];
   const scored: { stars: number; weight: number }[] = [];
 
   // Reviews come newest first. A reviewer's first one here is their latest
@@ -186,9 +208,10 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
         totals.set(answer.questionKey, entry);
         continue;
       }
+      if (isLatest && answer.questionKey === RENT_QUESTION_KEY && answer.numberValue) rents.push(answer.numberValue);
       const value = formatFact(answer);
       // Rent is shown only as the business's range, never per review.
-      if (value !== null && answer.questionKey !== "MONTHLY_RENT") facts.push({ label: answer.question.label, value });
+      if (value !== null && answer.questionKey !== RENT_QUESTION_KEY) facts.push({ label: answer.question.label, value });
     }
 
     const verified = review.proofs.some((proof) => proof.status === "APPROVED");
@@ -281,8 +304,7 @@ function hydrateProperty(p: PropertyWithRelations): DbProperty {
     website: p.website,
     source: p.source as DataSourceKey,
     ownerVerified: p.claimStatus === "VERIFIED",
-    approxRentMin: p.approxRentMin,
-    approxRentMax: p.approxRentMax,
+    ...rentRange(rents, p),
     overallRating,
     approvedReviewCount: raters,
     verifiedProofCount: verifiedRaters,
