@@ -7,6 +7,9 @@ const PAGE = 50;
 const fmt = (d: Date) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 const human = (action: string) => action.charAt(0) + action.slice(1).toLowerCase().replace(/_/g, " ");
 
+// A bulk move lists thousands of ids for its undo; leave those out here.
+const details = (m: unknown) => JSON.stringify(m, (k, v) => (k === "moves" ? undefined : v));
+
 /** Every admin action recorded in audit_logs, newest first, filterable by person, action and date. */
 export default async function ActivityPage({
   searchParams,
@@ -120,7 +123,7 @@ export default async function ActivityPage({
                   <span className="text-[var(--ks-text-faint)]">{r.entityId.slice(0, 8)}</span>
                 </td>
                 <td className="max-w-xs px-4 py-2 text-xs text-[var(--ks-text-faint)]">
-                  {r.metadata ? <code className="line-clamp-2 break-all">{JSON.stringify(r.metadata)}</code> : null}
+                  {r.metadata ? <code className="line-clamp-2 break-all">{details(r.metadata)}</code> : null}
                 </td>
               </tr>
             ))}

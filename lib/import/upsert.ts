@@ -1,5 +1,6 @@
 import type { ImportAction, PrismaClient } from "@prisma/client";
 import type { ImportRegion } from "./regions";
+import { refilePg } from "../pgListings";
 import type { LocalityCandidate, PlaceCandidate } from "./types";
 
 /**
@@ -109,7 +110,7 @@ export async function importPlaces(
     if (seen.has(place.sourceRef)) continue;
     seen.add(place.sourceRef);
 
-    const catId = categoryId.get(place.categorySlug);
+    const catId = categoryId.get(refilePg(place.categorySlug, place.name));
     if (!catId) {
       record({ sourceRef: place.sourceRef, name: place.name, action: "SKIPPED", reason: `unknown category ${place.categorySlug}` });
       continue;

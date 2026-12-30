@@ -74,6 +74,7 @@ const te: Partial<Messages> = {
   "filter.noGeo": "మీ బ్రౌజర్ స్థానాన్ని పంచుకోలేదు.",
   "filter.geoDenied": "స్థాన అనుమతి నిరాకరించబడింది. బదులుగా నగరాన్ని ఎంచుకోండి.",
 
+  "prop.perMonth": "/నెలకు",
   "prop.rentNote": "/నెలకు, సమీక్షకులు తెలిపినది",
   "prop.share": "షేర్ చేయండి",
   "prop.shareText": "KiraayaSense లో {name} సమీక్షలు",

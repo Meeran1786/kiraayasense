@@ -153,7 +153,7 @@ export default async function ComparePage({ searchParams }: { searchParams: { id
             {anyHousing && (
               <Row
                 label={t("compare.rent")}
-                hint={t("prop.rentNote")}
+                hint={t("prop.perMonth")}
                 cells={found.map((p) =>
                   p.approxRentMin !== null && p.approxRentMax !== null
                     ? `₹${p.approxRentMin.toLocaleString("en-IN")}–${p.approxRentMax.toLocaleString("en-IN")}`

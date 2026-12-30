@@ -128,7 +128,8 @@ const optionalLine = z
 export const reviewDetailsSchema = z.object({
   relationship: z.enum(RELATIONSHIPS).nullable().default(null),
   questionSetId: z.string().uuid(),
-  answers: z.array(answerSchema).max(DETAIL_QUESTIONS).default([]),
+  // The star taps, plus the optional rent for homes.
+  answers: z.array(answerSchema).max(DETAIL_QUESTIONS + 1).default([]),
   good: optionalLine,
   fix: optionalLine,
   mediaStorageKeys: z.array(mediaKeySchema).max(10).default([]),
@@ -144,9 +145,19 @@ export function detailQuestions(set: QuestionSetDTO): QuestionDTO[] {
   return set.questions.filter((q) => q.type === "STAR").slice(0, DETAIL_QUESTIONS);
 }
 
+/** Monthly rent in rupees, asked for homes only. Shown publicly as a range (lib/db/properties.ts). */
+export const RENT_QUESTION_KEY = "MONTHLY_RENT";
+export const MIN_RENT = 500;
+export const MAX_RENT = 1_000_000;
+
+export function rentQuestion(set: QuestionSetDTO): QuestionDTO | undefined {
+  return set.questions.find((q) => q.key === RENT_QUESTION_KEY && q.type === "NUMBER");
+}
+
 /** Problems with a details submission against the set it answers; empty means valid. */
 export function checkDetails(input: ReviewDetailsInput, set: QuestionSetDTO): string[] {
-  const allowed = new Map(detailQuestions(set).map((q) => [q.id, q]));
+  const rent = rentQuestion(set);
+  const allowed = new Map([...detailQuestions(set), ...(rent ? [rent] : [])].map((q) => [q.id, q]));
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const a of input.answers) {
@@ -155,15 +166,22 @@ export function checkDetails(input: ReviewDetailsInput, set: QuestionSetDTO): st
       problems.push("A rating doesn't belong to these questions. Reload and try again.");
       continue;
     }
-    if (seen.has(q.id)) problems.push(`"${q.label}" was rated twice.`);
+    if (seen.has(q.id)) problems.push(`"${q.label}" was answered twice.`);
     seen.add(q.id);
-    const p = checkAnswer(q, a.value);
+    const p = q.id === rent?.id ? checkRent(a.value) : checkAnswer(q, a.value);
     if (p) problems.push(p);
   }
   const hasSomething = input.answers.length > 0 || input.good || input.fix || input.relationship || input.mediaStorageKeys.length > 0;
   if (!hasSomething) problems.push("Add at least one detail, or skip this step.");
   return problems;
 }
+
+function checkRent(value: AnswerValue): string | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= MIN_RENT && value <= MAX_RENT
+    ? null
+    : `Enter the monthly rent in rupees, between ₹${MIN_RENT} and ₹${MAX_RENT.toLocaleString("en-IN")}, or leave it empty.`;
+}
+
 export type ReasonDraft = z.infer<typeof reasonSchema>;
 
 /**
