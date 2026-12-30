@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { hubCounts, hubLinks, hubWhere, resolveHub, type Hub, type HubLink } from "@/lib/hubs";
 import { hubPath } from "@/lib/hubPaths";
@@ -36,6 +36,7 @@ interface Props {
 }
 
 const HUB_LISTINGS = 30;
+const AREA_LISTINGS = 60;
 
 const load = ({ params }: Props) => resolveHub(params.top, (params.rest ?? []).join("/"));
 
@@ -60,17 +61,19 @@ function searchParamsOf(hub: Hub): Record<string, string> {
   return {
     category: (hub.type ?? hub.top).slug,
     ...(place ? { state: place.state, city: place.district } : {}),
-    ...(hub.locality ? { locality: hub.locality.ids[0] } : {}),
+    ...(hub.locality?.row ? { locality: hub.locality.row } : {}),
   };
 }
 
 export default async function HubPage(props: Props) {
   const hub = await load(props);
   if (!hub) notFound();
+  // Another spelling of a popular area: "malleswaram" for "malleshwaram".
+  if (`/${[props.params.top, ...(props.params.rest ?? [])].join("/")}` !== hub.path) permanentRedirect(hub.path);
   const base = searchParamsOf(hub);
   const [counts, results, links, categories, locations] = await Promise.all([
     hubCounts(hub),
-    listReviewedFirst(hubWhere(hub), HUB_LISTINGS),
+    listReviewedFirst(hubWhere(hub), hub.locality?.area ? AREA_LISTINGS : HUB_LISTINGS),
     hubLinks(hub),
     getCategoryTree(),
     locationOptions(base.state, base.city),
@@ -87,8 +90,8 @@ export default async function HubPage(props: Props) {
 
   // The same place that /search?city=… lets a visitor follow.
   const place = hub.city?.places[0];
-  const target: FollowTarget | null = hub.locality
-    ? { kind: "LOCALITY", localityId: hub.locality.ids[0] }
+  const target: FollowTarget | null = hub.locality?.row
+    ? { kind: "LOCALITY", localityId: hub.locality.row }
     : place
       ? { kind: "CITY", district: place.district, state: place.state }
       : null;
@@ -176,7 +179,7 @@ export default async function HubPage(props: Props) {
                 ))}
               </div>
             )}
-            {counts.listings > results.length && (
+            {counts.listings > results.length && (!hub.locality || hub.locality.row) && (
               <p className="mt-5 text-center">
                 <Link
                   // Any sort keeps this on /search, which has the filters and more results.

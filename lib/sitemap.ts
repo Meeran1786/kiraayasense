@@ -1,8 +1,8 @@
 import "server-only";
 import { VALID_NAME_WHERE } from "@/lib/businessName";
 import { getCategoryTree } from "@/lib/db/categories";
-import { hubCities, hubPathsFor } from "@/lib/hubs";
-import { hubPath, slugify } from "@/lib/hubPaths";
+import { hubCities, hubPathsFor, localitiesFor } from "@/lib/hubs";
+import { hubPath } from "@/lib/hubPaths";
 import { INDEX_ALLOWLIST, isHubIndexable } from "@/lib/seoIndex";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/site";
@@ -47,6 +47,8 @@ async function reviewedListings() {
     where: { status: "APPROVED", ...VALID_NAME_WHERE, reviews: { some: { status: "APPROVED" } } },
     select: {
       id: true,
+      name: true,
+      localityId: true,
       state: true,
       district: true,
       locality: { select: { name: true } },
@@ -106,7 +108,8 @@ export async function hubUrls(): Promise<SitemapUrl[]> {
     const top = l.category.parent?.slug ?? l.category.slug;
     if (!active.has(top) || !active.has(l.category.slug)) continue;
     const city = cities.find((c) => c.places.some((p) => p.state === l.state && p.district === l.district));
-    for (const path of hubPathsFor(top, l.category.parent ? l.category.slug : null, city?.slug, slugify(l.locality.name))) {
+    const localities = city ? await localitiesFor(city, top, { ...l, localityName: l.locality.name }) : [];
+    for (const path of hubPathsFor(top, l.category.parent ? l.category.slug : null, city?.slug, localities.map((x) => x.slug))) {
       urls.set(path, latest([urls.get(path), l.lastModified]));
     }
   }

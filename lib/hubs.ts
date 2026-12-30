@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { VALID_NAME_WHERE } from "@/lib/businessName";
 import { cityForDistrict } from "@/lib/cities";
+import { areasOf, areasOfCity, areaWhere, type ResolvedArea } from "@/lib/areas";
 import { getCategoryTree, type CategoryNode, type SubCategory } from "@/lib/db/categories";
 import { hubPath, slugify, topFromSegment, typeSegment } from "@/lib/hubPaths";
 
@@ -19,8 +20,12 @@ export interface HubCity {
 export interface HubLocality {
   slug: string;
   name: string;
-  /** Rows of the localities table with this name in the city. */
+  /** Rows of the localities table it covers. */
   ids: string[];
+  /** The one that stands for it in a /search link or a follow; null for an area no row is named after. */
+  row: string | null;
+  /** Set for a popular area, which also gathers the neighbourhoods around it (lib/areas.ts). */
+  area?: ResolvedArea;
 }
 
 export interface Hub {
@@ -84,13 +89,15 @@ export const placesWhere = (city: HubCity): Prisma.PropertyWhereInput => ({
 });
 
 async function localityBySlug(city: HubCity, slug: string): Promise<HubLocality | null> {
+  const area = (await areasOfCity(city)).find((a) => a.slugs.includes(slug));
+  if (area) return { slug: area.slug, name: area.name, ids: area.own, row: area.row, area };
   const rows = await prisma.locality.findMany({
     where: { OR: city.places.map((p) => ({ state: p.state, district: p.district })) },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
   const match = rows.filter((l) => slugify(l.name) === slug);
-  return match.length ? { slug, name: match[0].name, ids: match.map((l) => l.id) } : null;
+  return match.length ? { slug, name: match[0].name, ids: match.map((l) => l.id), row: match[0].id } : null;
 }
 
 /** The hub at /{top}/{rest…}, or null when there is no such page. */
@@ -110,13 +117,33 @@ export const resolveHub = cache(async (topSeg: string, restKey: string): Promise
   return { top, type, city, locality, path: hubPath({ top: top.slug, type: type?.slug, city: city?.slug, locality: locality?.slug }) };
 });
 
+const isHomes = (topSlug: string) => topSlug === "housing";
+
+const localityWhere = (l: HubLocality, topSlug: string): Prisma.PropertyWhereInput =>
+  l.area ? areaWhere(l.area, isHomes(topSlug)) : { localityId: { in: l.ids } };
+
+/**
+ * What /search?locality=… covers: the whole popular area when the locality is
+ * one, so "see all" on an area page finds the same listings as the page.
+ */
+export async function searchLocalityWhere(localityId: string, topSlug: string | null): Promise<Prisma.PropertyWhereInput> {
+  const only = { localityId };
+  if (!topSlug || !/^[0-9a-f-]{36}$/i.test(localityId)) return only;
+  const row = await prisma.locality.findUnique({ where: { id: localityId }, select: { name: true, state: true, district: true } });
+  const city = row && (await cityOf(row.district, row.state));
+  if (!row || !city) return only;
+  const area = (await areasOfCity(city)).find((a) => a.slugs.includes(slugify(row.name)));
+  return area ? areaWhere(area, isHomes(topSlug)) : only;
+}
+
 /** Listings on a hub. */
 export function hubWhere(h: Pick<Hub, "top" | "type" | "city" | "locality">): Prisma.PropertyWhereInput {
   return {
     ...LIVE,
     categoryId: { in: h.type ? [h.type.id] : [h.top.id, ...h.top.children.map((c) => c.id)] },
     ...(h.city ? placesWhere(h.city) : {}),
-    ...(h.locality ? { localityId: { in: h.locality.ids } } : {}),
+    // Under AND, because a city's places are an OR of their own.
+    ...(h.locality ? { AND: [localityWhere(h.locality, h.top.slug)] } : {}),
   };
 }
 
@@ -146,28 +173,54 @@ export async function hubForSearch(p: { category?: string; state?: string; city?
   if (p.locality) {
     if (!/^[0-9a-f-]{36}$/i.test(p.locality)) return null;
     const row = await prisma.locality.findUnique({ where: { id: p.locality }, select: { name: true } });
-    locality = row ? slugify(row.name) : null;
-    if (!locality) return null;
+    const slug = row ? slugify(row.name) : "";
+    if (!slug) return null;
+    locality = (await areasOfCity(city)).find((a) => a.slugs.includes(slug))?.slug ?? slug;
   }
   return hubPath({ top: top.slug, type, city: city.slug, locality });
+}
+
+/**
+ * The locality pages one listing appears on: the popular area first, then its
+ * own neighbourhood when that is a page of its own.
+ */
+export async function localitiesFor(
+  city: HubCity,
+  topSlug: string,
+  p: { localityId: string; localityName: string; name: string }
+): Promise<{ slug: string; name: string }[]> {
+  const areas = await areasOfCity(city);
+  const slug = slugify(p.localityName);
+  return [
+    ...areasOf(areas, p, isHomes(topSlug)).map((a) => ({ slug: a.slug, name: a.name })),
+    ...(slug && !areas.some((a) => a.slugs.includes(slug)) ? [{ slug, name: p.localityName }] : []),
+  ];
+}
+
+/** The localities whose followers hear about a listing: its own, and the popular area it is in. */
+export async function followedLocalityIds(p: { localityId: string; name: string; state: string; district: string }, topSlug: string): Promise<string[]> {
+  const city = await cityOf(p.district, p.state);
+  const areas = city ? areasOf(await areasOfCity(city), p, isHomes(topSlug)) : [];
+  return Array.from(new Set([p.localityId, ...areas.flatMap((a) => (a.row ? [a.row] : []))]));
 }
 
 /** Every hub one listing appears on, from the widest to the narrowest. */
 export async function hubPathsForProperty(propertyId: string): Promise<string[]> {
   const p = await prisma.property.findUnique({
     where: { id: propertyId },
-    select: { state: true, district: true, locality: { select: { name: true } }, category: { select: { slug: true, parent: { select: { slug: true } } } } },
+    select: { name: true, localityId: true, state: true, district: true, locality: { select: { name: true } }, category: { select: { slug: true, parent: { select: { slug: true } } } } },
   });
   if (!p) return [];
   const city = await cityOf(p.district, p.state);
-  return hubPathsFor(p.category.parent?.slug ?? p.category.slug, p.category.parent ? p.category.slug : null, city?.slug, slugify(p.locality.name));
+  const top = p.category.parent?.slug ?? p.category.slug;
+  const localities = city ? await localitiesFor(city, top, { ...p, localityName: p.locality.name }) : [];
+  return hubPathsFor(top, p.category.parent ? p.category.slug : null, city?.slug, localities.map((l) => l.slug));
 }
 
-export function hubPathsFor(top: string, type: string | null, city: string | undefined, locality: string): string[] {
+export function hubPathsFor(top: string, type: string | null, city: string | undefined, localities: string[]): string[] {
   return (type ? [null, type] : [null]).flatMap((t) => [
     hubPath({ top, type: t }),
-    ...(city ? [hubPath({ top, type: t, city })] : []),
-    ...(city && locality ? [hubPath({ top, type: t, city, locality })] : []),
+    ...(city ? [hubPath({ top, type: t, city }), ...localities.map((locality) => hubPath({ top, type: t, city, locality }))] : []),
   ]);
 }
 
@@ -219,15 +272,29 @@ export async function hubLinks(h: Hub): Promise<{ types: (HubLink & { slug: stri
 const LOCALITY_LINKS = 24;
 const NEARBY_LINKS = 8;
 
-/** The biggest localities on a city page; the nearest ones on a locality page. */
+/** The biggest areas and localities on a city page; the nearest ones on a locality page. */
 async function localityLinks(h: Hub, city: HubCity, groups: { localityId: string; _count: { _all: number } }[]): Promise<HubLink[]> {
   const counts = new Map(groups.map((g) => [g.localityId, g._count._all]));
   const ids = Array.from(counts.keys());
   if (!ids.length) return [];
-  const rows = h.locality
+  const path = (locality: string) => hubPath({ top: h.top.slug, type: h.type?.slug, city: city.slug, locality });
+  const areas = await areasOfCity(city);
+  const here = h.locality;
+  const area = here?.area;
+  // The popular areas that have listings: the nearest ones to an area, or the
+  // one around a neighbourhood.
+  const around = area
+    ? area.nearest.slice(0, NEARBY_LINKS).flatMap((slug) => areas.filter((a) => a.slug === slug))
+    : here
+      ? areas.filter((a) => here.ids.some((id) => a.own.includes(id)))
+      : areas;
+  const areaLinks = (await areaCounts(h, around, counts)).filter((l) => l.count > 0);
+  if (area) return areaLinks;
+
+  const rows = here
     ? await prisma.$queryRaw<{ id: string; name: string }[]>`
         SELECT l.id::text AS id, l.name FROM localities l
-        LEFT JOIN (SELECT location FROM localities WHERE id = ANY(${h.locality.ids}::uuid[]) AND location IS NOT NULL LIMIT 1) here ON true
+        LEFT JOIN (SELECT location FROM localities WHERE id = ANY(${here.ids}::uuid[]) AND location IS NOT NULL LIMIT 1) here ON true
         WHERE l.id = ANY(${ids}::uuid[])
         ORDER BY ST_Distance(l.location, here.location) ASC NULLS LAST, l.name`
     : await prisma.locality.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
@@ -235,11 +302,30 @@ async function localityLinks(h: Hub, city: HubCity, groups: { localityId: string
   const links = new Map<string, HubLink>();
   for (const r of rows) {
     const slug = slugify(r.name);
-    if (!slug || slug === h.locality?.slug) continue;
-    const link = links.get(slug) ?? { label: r.name, path: hubPath({ top: h.top.slug, type: h.type?.slug, city: city.slug, locality: slug }), count: 0 };
+    if (!slug || slug === here?.slug || areas.some((a) => a.slugs.includes(slug))) continue;
+    const link = links.get(slug) ?? { label: r.name, path: path(slug), count: 0 };
     link.count += counts.get(r.id) ?? 0;
     links.set(slug, link);
   }
   const list = Array.from(links.values());
-  return h.locality ? list.slice(0, NEARBY_LINKS) : list.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, LOCALITY_LINKS);
+  const biggest = (x: HubLink, y: HubLink) => y.count - x.count || x.label.localeCompare(y.label);
+  return here ? [...areaLinks, ...list].slice(0, NEARBY_LINKS) : [...areaLinks.sort(biggest), ...list.sort(biggest)].slice(0, LOCALITY_LINKS);
+}
+
+/** How many of a hub's listings are in each area. */
+async function areaCounts(h: Hub, areas: ResolvedArea[], byLocality: Map<string, number>): Promise<HubLink[]> {
+  if (!areas.length) return [];
+  const n = new Map<string, number>();
+  if (isHomes(h.top.slug)) {
+    // Homes are matched by name too, so each one has to be looked at.
+    const rows = await prisma.property.findMany({ where: hubWhere({ ...h, locality: null }), select: { localityId: true, name: true } });
+    for (const r of rows) for (const a of areasOf(areas, r, true)) n.set(a.slug, (n.get(a.slug) ?? 0) + 1);
+  } else {
+    for (const a of areas) n.set(a.slug, a.own.reduce((sum, id) => sum + (byLocality.get(id) ?? 0), 0));
+  }
+  return areas.map((a) => ({
+    label: a.name,
+    path: hubPath({ top: h.top.slug, type: h.type?.slug, city: h.city?.slug, locality: a.slug }),
+    count: n.get(a.slug) ?? 0,
+  }));
 }

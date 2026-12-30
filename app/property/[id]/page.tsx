@@ -19,8 +19,8 @@ import { brand } from "@/lib/brand";
 import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 import { metricRange, propertyFaq, propertySummary, rentText } from "@/lib/geo";
 import { categoryPlural, schemaType } from "@/lib/categoryNouns";
-import { cityOf } from "@/lib/hubs";
-import { hubPath, slugify } from "@/lib/hubPaths";
+import { cityOf, localitiesFor } from "@/lib/hubs";
+import { hubPath } from "@/lib/hubPaths";
 import { nearbyListings } from "@/lib/db/nearby";
 import { Breadcrumbs, type Crumb } from "@/components/seo/Breadcrumbs";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -168,17 +168,19 @@ export default async function PropertyDetailPage({
   // Home > Housing & stays > Hyderabad > Gachibowli > this business.
   const top = property.parentCategorySlug ?? property.categorySlug;
   const type = property.parentCategorySlug ? property.categorySlug : null;
-  const locality = slugify(property.locality);
+  // The popular area around it first (Gachibowli), then its own neighbourhood.
+  const localities = city ? await localitiesFor(city, top, { localityId: property.localityId, localityName: property.locality, name: property.name }) : [];
+  const area = localities[0];
   const crumbs: Crumb[] = [
     { label: categoryName(t, top, property.parentCategoryName ?? property.categoryName), name: property.parentCategoryName ?? property.categoryName, path: hubPath({ top }) },
     ...(city ? [{ label: city.name, path: hubPath({ top, city: city.slug }) }] : []),
-    ...(city && locality ? [{ label: property.locality, path: hubPath({ top, city: city.slug, locality }) }] : []),
+    ...(city && area ? [{ label: area.name, path: hubPath({ top, city: city.slug, locality: area.slug }) }] : []),
     { label: property.name, path: `/property/${property.id}` },
   ];
   const kind = t.locale === "en" ? categoryPlural(property.categorySlug) ?? property.categoryName : categoryName(t, property.categorySlug, property.categoryName);
   const hubLinks = city
     ? [
-        ...(locality ? [{ label: `${kind} ${t("search.inPlace", { place: property.locality })}`, path: hubPath({ top, type, city: city.slug, locality }) }] : []),
+        ...localities.map((l) => ({ label: `${kind} ${t("search.inPlace", { place: l.name })}`, path: hubPath({ top, type, city: city.slug, locality: l.slug }) })),
         { label: `${kind} ${t("search.inPlace", { place: city.name })}`, path: hubPath({ top, type, city: city.slug }) },
       ]
     : [];
