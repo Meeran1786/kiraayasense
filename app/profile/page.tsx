@@ -20,6 +20,7 @@ import { pointsBalance } from "@/lib/rewards";
 import { RewardsTeaser } from "@/components/rewards/RewardsTeaser";
 import { ModeSwitch } from "@/components/layout/ModeSwitch";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { FollowingList } from "@/components/follow/FollowingList";
 import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Your profile — KiraayaSense" };
@@ -30,6 +31,7 @@ export default async function OwnProfilePage() {
   const managed = session?.user?.id ? await managedProperties(session.user.id) : [];
   const alerts = session?.user?.id ? await alertSettings(session.user.id, managed.length > 0) : null;
   const balance = session?.user?.id ? await pointsBalance(session.user.id) : null;
+  const following = session?.user?.id ? await followingLists(session.user.id) : null;
   const t = getT();
 
   return (
@@ -79,6 +81,11 @@ export default async function OwnProfilePage() {
                 <AlertSettings {...alerts} />
               </section>
             )}
+            {following && following.follows.length + following.comparisons.length > 0 && (
+              <section id="following" className="scroll-mt-20">
+                <FollowingList {...following} />
+              </section>
+            )}
             <section>
               <h2 className="mb-3 text-sm font-semibold text-[var(--ks-text)]">Your reviews</h2>
               <ProfileReviewList reviews={profile.reviews} showStatus />
@@ -103,6 +110,26 @@ export default async function OwnProfilePage() {
       <Footer />
     </main>
   );
+}
+
+async function followingLists(userId: string) {
+  const [follows, saved] = await Promise.all([
+    prisma.follow.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { id: true, label: true, path: true } }),
+    prisma.savedComparison.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
+  ]);
+  const names = new Map(
+    (
+      await prisma.property.findMany({
+        where: { id: { in: saved.flatMap((c) => c.propertyIds) }, status: "APPROVED" },
+        select: { id: true, name: true },
+      })
+    ).map((p) => [p.id, p.name])
+  );
+  const comparisons = saved
+    .map((c) => ({ id: c.id, ids: c.propertyIds.filter((id) => names.has(id)) }))
+    .filter((c) => c.ids.length >= 2)
+    .map((c) => ({ id: c.id, label: c.ids.map((id) => names.get(id)).join(" · "), path: `/compare?ids=${c.ids.join(",")}` }));
+  return { follows, comparisons };
 }
 
 async function alertSettings(userId: string, managesBusiness: boolean) {

@@ -10,6 +10,9 @@ import { prisma } from "@/lib/prisma";
  * rejected. There are also
  * account points: a welcome bonus on sign-up, a referral bonus when someone
  * joins with your invite link, and a point for opening the app each day.
+ * When an invited friend's first verified review is approved, both people
+ * earn a bonus, and the inviter earns one more after REFERRAL_GOAL such
+ * friends (awardReferralReview).
  * Every point becomes available 30 days after it is earned.
  *
  * Points have a fixed cash value: every POINTS_PER_PAYOUT available points
@@ -30,6 +33,9 @@ export const POINTS = {
   REFERRAL: 5,
   DAILY_OPEN: 1,
   PIONEER: 10,
+  REFERRAL_REVIEW: 20,
+  REFERRED_REVIEW: 20,
+  REFERRAL_MILESTONE: 50,
 } as const;
 /** Points a reviewer gains by getting an unverified review verified (3 → 10). */
 export const PROOF_UPGRADE_POINTS = POINTS.VERIFIED_REVIEW - POINTS.UNVERIFIED_REVIEW;
@@ -37,6 +43,8 @@ export const PROOF_UPGRADE_POINTS = POINTS.VERIFIED_REVIEW - POINTS.UNVERIFIED_R
 const REVIEW_KINDS: PointKind[] = ["VERIFIED_REVIEW", "UNVERIFIED_REVIEW"];
 /** Referral bonuses one person can earn per IST day (guards against account farming). */
 export const MAX_REFERRALS_PER_DAY = 10;
+/** Invited friends with an approved verified review needed for the one-time milestone bonus. */
+export const REFERRAL_GOAL = 3;
 export const MAX_HELPFUL_POINTS_PER_REVIEW = 20;
 export const MAX_REWARDED_REVIEWS_PER_DAY = 10;
 export const HOLD_DAYS = 30;
@@ -245,6 +253,57 @@ export async function awardApprovedReview(tx: Tx, reviewId: string, now = new Da
   return total;
 }
 
+export type ReferralReviewResult = { referrerId: string; friendId: string; milestone: boolean };
+
+/**
+ * Second half of the referral loop: call right after awardApprovedReview, in
+ * the same transaction. When the author was invited by someone and this is
+ * the first review of theirs to be approved with proof, both earn a bonus,
+ * and the inviter earns a one-time milestone bonus at REFERRAL_GOAL friends.
+ * Paid once per invited friend, whatever the star rating. The REFERRAL points
+ * for joining are separate and unchanged.
+ *
+ * If the review that earned it is taken down, the bonus stops counting
+ * (LIVE_POINTS) and the friend's next verified review can earn it instead.
+ */
+export async function awardReferralReview(tx: Tx, reviewId: string, now = new Date()): Promise<ReferralReviewResult | null> {
+  const review = await tx.review.findUnique({
+    where: { id: reviewId },
+    select: {
+      status: true,
+      userId: true,
+      proofs: { where: { status: "APPROVED" }, select: { id: true } },
+      user: { select: { status: true, referredBy: { select: { id: true, status: true } } } },
+    },
+  });
+  const referrer = review?.user.referredBy;
+  if (!review || review.status !== "APPROVED" || review.proofs.length === 0) return null;
+  if (!referrer || referrer.status !== "ACTIVE" || review.user.status !== "ACTIVE") return null;
+
+  const friendId = review.userId;
+  const inviterKey = `REFERRAL_REVIEW:${friendId}`;
+  const friendKey = `REFERRED_REVIEW:${friendId}`;
+  await tx.pointEvent.deleteMany({
+    where: { dedupeKey: { in: [inviterKey, friendKey] }, review: { is: { status: { not: "APPROVED" } } } },
+  });
+  const paid = await give(tx, referrer.id, reviewId, "REFERRAL_REVIEW", inviterKey, now, friendId);
+  await give(tx, friendId, reviewId, "REFERRED_REVIEW", friendKey, now);
+  if (!paid) return null;
+
+  let milestone = false;
+  if ((await countReferralReviews(referrer.id, tx)) >= REFERRAL_GOAL) {
+    const key = `REFERRAL_MILESTONE:${referrer.id}`;
+    await tx.pointEvent.deleteMany({ where: { dedupeKey: key, NOT: LIVE_POINTS } });
+    milestone = await give(tx, referrer.id, reviewId, "REFERRAL_MILESTONE", key, now, friendId);
+  }
+  return { referrerId: referrer.id, friendId, milestone };
+}
+
+/** Friends invited by `userId` whose verified review is approved and still up. */
+export async function countReferralReviews(userId: string, tx: Tx = prisma): Promise<number> {
+  return tx.pointEvent.count({ where: { AND: [{ userId, kind: "REFERRAL_REVIEW" }, LIVE_POINTS] } });
+}
+
 export type HelpfulResult =
   | { ok: true; helpful: boolean; count: number; created: boolean }
   | { ok: false; status: number; code: string; message: string };
@@ -290,12 +349,14 @@ export async function setHelpful(reviewId: string, voterId: string, helpful: boo
 
 /**
  * Points that still count: review points while their review is approved,
- * referral points while the person who joined is active, and sign-up and
+ * referral points while the person who joined is active (and, for the bonus
+ * on their first verified review, while that review is still up), and sign-up and
  * daily points always.
  */
 export const LIVE_POINTS: Prisma.PointEventWhereInput = {
   OR: [
-    { reviewId: { not: null }, review: { is: { status: "APPROVED" } } },
+    { kind: { notIn: ["REFERRAL_REVIEW", "REFERRAL_MILESTONE"] }, reviewId: { not: null }, review: { is: { status: "APPROVED" } } },
+    { kind: { in: ["REFERRAL_REVIEW", "REFERRAL_MILESTONE"] }, review: { is: { status: "APPROVED" } }, sourceUser: { is: { status: "ACTIVE" } } },
     { kind: "REFERRAL", sourceUser: { is: { status: "ACTIVE" } } },
     { kind: { in: ["SIGNUP", "DAILY_OPEN"] } },
   ],
@@ -347,12 +408,10 @@ export interface RewardsSummary {
     /** The reviewed business, for review points; null for account points. */
     business: { id: string; name: string } | null;
   }[];
-  /** People who joined with this user's invite link. */
-  referrals: number;
 }
 
 export async function rewardsSummary(userId: string, now = new Date()): Promise<RewardsSummary> {
-  const [balance, history, referrals] = await Promise.all([
+  const [balance, history] = await Promise.all([
     pointsBalance(userId, now),
     prisma.pointEvent.findMany({
       where: liveEvents(userId),
@@ -360,7 +419,6 @@ export async function rewardsSummary(userId: string, now = new Date()): Promise<
       take: 100,
       include: { review: { select: { property: { select: { id: true, name: true } } } } },
     }),
-    prisma.user.count({ where: { referredById: userId } }),
   ]);
   return {
     ...balance,
@@ -370,9 +428,9 @@ export async function rewardsSummary(userId: string, now = new Date()): Promise<
       points: e.points,
       createdAt: e.createdAt,
       availableAt: e.availableAt,
-      business: e.review?.property ?? null,
+      // An inviter never sees which business their friend reviewed.
+      business: e.kind === "REFERRAL_REVIEW" || e.kind === "REFERRAL_MILESTONE" ? null : e.review?.property ?? null,
     })),
-    referrals,
   };
 }
 

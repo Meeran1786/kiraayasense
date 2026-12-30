@@ -255,6 +255,8 @@ model User {
   pushSubscriptions   PushSubscription[]
   phoneVerifications  PhoneVerification[]
   sentAdminInvites    AdminInvite[]    @relation("AdminInviter")
+  follows             Follow[]
+  savedComparisons    SavedComparison[]
 
   @@index([role, status])
   @@map("users")
@@ -534,6 +536,8 @@ model Property {
   reviews          Review[]
   claims           BusinessClaim[]
   importRecords    ImportRecord[]
+  follows          Follow[]
+  ownerToolStats   OwnerToolStat[]
 
   @@unique([source, sourceRef])
   @@index([status, categoryId])
@@ -898,6 +902,9 @@ enum PointKind {
   REFERRAL // someone joined with this user's invite link
   DAILY_OPEN // opened the app (signed in) on an IST calendar day
   PIONEER // bonus for the first approved review of a business (one per business)
+  REFERRAL_REVIEW // to the inviter: a friend they invited got their first verified review approved
+  REFERRED_REVIEW // to that friend, for the same review
+  REFERRAL_MILESTONE // to the inviter, once, when REFERRAL_GOAL invited friends have done so
 }
 
 /// "Helpful" taps on a review: one per signed-in user per review.
@@ -921,7 +928,7 @@ model PointEvent {
   userId      String    @db.Uuid
   // Set for review points; null for SIGNUP, REFERRAL and DAILY_OPEN.
   reviewId    String?   @db.Uuid
-  // REFERRAL only: the person who joined. Their points stop counting if that
+  // REFERRAL, REFERRAL_REVIEW and REFERRAL_MILESTONE: the person who joined. Their points stop counting if that
   // account is suspended or banned.
   sourceUserId String?  @db.Uuid
   kind        PointKind
@@ -978,4 +985,63 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Growth loops (Dec 2026): follows, saved comparisons, owner tool counters
+// ────────────────────────────────────────────────────────────────────────────
+
+enum FollowKind {
+  BUSINESS
+  CITY
+  LOCALITY
+}
+
+/// "Get notified when new verified reviews are added" on a business, city or
+/// locality. `key` identifies what is followed (lib/follows.ts), so a new
+/// review finds its followers with one indexed lookup.
+model Follow {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  kind       FollowKind
+  key        String // "BUSINESS:<id>", "LOCALITY:<id>", "CITY:hyderabad" or "CITY:<district>|<state>"
+  label      String // name shown on the profile and in alerts
+  path       String // page to open
+  propertyId String?    @db.Uuid // BUSINESS only
+  createdAt  DateTime   @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([key])
+  @@map("follows")
+}
+
+/// A side-by-side comparison kept on the account.
+model SavedComparison {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  key         String // the property ids, sorted and joined, so the same set is saved once
+  propertyIds String[] @db.Uuid
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("saved_comparisons")
+}
+
+/// Daily totals (IST) for an owner's review link, QR poster and website badge.
+/// Counts only: nothing about the visitor is stored (lib/ownerStats.ts).
+model OwnerToolStat {
+  propertyId String   @db.Uuid
+  day        DateTime @db.Date
+  kind       String // QR_SCAN, LINK_CLICK, BADGE_VIEW or WIDGET_VIEW
+  count      Int      @default(0)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, day, kind])
+  @@map("owner_tool_stats")
 }

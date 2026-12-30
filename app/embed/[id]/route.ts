@@ -1,4 +1,5 @@
 import { getPropertyById } from "@/lib/db/properties";
+import { countOwnerStat, isBot, isOwnSite } from "@/lib/ownerStats";
 import { EMBED_HEADERS, esc, ratingColour } from "@/lib/embed";
 import { SITE_URL } from "@/lib/site";
 
@@ -10,6 +11,7 @@ import { SITE_URL } from "@/lib/site";
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const p = await getPropertyById(params.id);
   if (!p) return new Response("Not found", { status: 404 });
+  if (!isBot(req) && !isOwnSite(req)) void countOwnerStat(p.id, "WIDGET_VIEW");
   const theme = new URL(req.url).searchParams.get("theme") === "dark" ? "dark" : "light";
   const page = `${SITE_URL}/property/${p.id}`;
   const stars = (r: number) => "★★★★★".slice(0, Math.round(r)) + "☆☆☆☆☆".slice(0, 5 - Math.round(r));

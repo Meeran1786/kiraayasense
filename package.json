@@ -12,6 +12,7 @@
     "lint": "next lint",
     "db:setup": "bash scripts/db-setup.sh",
     "db:seed": "tsx prisma/seed.ts",
+    "clean:listings": "tsx scripts/clean-listings.ts",
     "make-admin": "tsx scripts/make-admin.ts",
     "import:places": "tsx scripts/import-places.ts",
     "overture": "tsx scripts/overture-extract.ts"

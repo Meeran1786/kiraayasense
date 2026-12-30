@@ -6,6 +6,7 @@ import { PenLine, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { SignInModal } from "@/components/auth/SignInModal";
 import { ReviewSubmissionModal } from "@/components/review/ReviewSubmissionModal";
+import { ReferralPanel } from "@/components/rewards/ReferralPanel";
 import { brand, brandGradient } from "@/lib/brand";
 import type { RelationshipKey } from "@/lib/relationships";
 import { useT } from "@/lib/i18n/client";
@@ -16,9 +17,11 @@ interface WriteReviewGateProps {
   categoryId: string;
   relationships: RelationshipKey[];
   isHousing: boolean;
+  /** Sign-up bonus from lib/rewards.ts. */
+  welcomePoints: number;
 }
 
-export function WriteReviewGate({ propertyId, propertyName, categoryId, relationships, isHousing }: WriteReviewGateProps) {
+export function WriteReviewGate({ propertyId, propertyName, categoryId, relationships, isHousing, welcomePoints }: WriteReviewGateProps) {
   const { user, loading } = useAuth();
   const t = useT();
   const router = useRouter();
@@ -26,7 +29,8 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
   const searchParams = useSearchParams();
   const [signInOpen, setSignInOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [justSubmittedId, setJustSubmittedId] = useState<string | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState<{ withProof: boolean } | null>(null);
+  const [claimPoints, setClaimPoints] = useState<number | null>(null);
 
   // Guest-first (Dec 2026): anyone can open the form and answer it. Posting
   // still needs an account (FR-REV-1): the form asks for sign-in only at
@@ -59,7 +63,8 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
       className="rounded-xl border p-5"
       style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
     >
-      {justSubmittedId ? (
+      {justSubmitted ? (
+        <div className="flex flex-col gap-4">
         <div className="flex items-start gap-2 text-sm">
           <CheckCircle2 size={18} className="mt-0.5 shrink-0" style={{ color: brand.success }} />
           <div>
@@ -68,6 +73,8 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
               {t("gate.thanksHint")}
             </p>
           </div>
+        </div>
+          <ReferralPanel withProof={justSubmitted.withProof} />
         </div>
       ) : (
         <>
@@ -94,7 +101,7 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
       <SignInModal
         isOpen={signInOpen}
         onClose={() => setSignInOpen(false)}
-        reason={t("gate.signInReason")}
+        reason={claimPoints ? t("signin.claimPoints", { n: claimPoints, welcome: welcomePoints }) : t("gate.signInReason")}
         googleCallbackUrl={googleCallbackUrl}
         onSignedIn={() => setSignInOpen(false)}
       />
@@ -105,13 +112,17 @@ export function WriteReviewGate({ propertyId, propertyName, categoryId, relation
         categoryId={categoryId}
         relationships={relationships}
         isHousing={isHousing}
+        welcomePoints={welcomePoints}
         isOpen={reviewOpen}
         signedIn={!!user}
-        onNeedSignIn={() => setSignInOpen(true)}
+        onNeedSignIn={(points) => {
+          setClaimPoints(points);
+          setSignInOpen(true);
+        }}
         onClose={() => setReviewOpen(false)}
-        onSubmitted={(id) => {
+        onSubmitted={(_id, withProof) => {
           setReviewOpen(false);
-          setJustSubmittedId(id);
+          setJustSubmitted({ withProof });
         }}
       />
     </div>

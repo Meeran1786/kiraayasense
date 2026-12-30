@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Mail, MessageCircle, Check, Smartphone } from "lucide-react";
 import { brand, brandGradient } from "@/lib/brand";
-import { ALERT_TYPES, isPushOnly, type AlertType, type ChannelPrefs } from "@/lib/notify/types";
+import { ALERT_TYPES, hasWhatsApp, isPushOnly, type AlertType, type ChannelPrefs } from "@/lib/notify/types";
 import { pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/pushClient";
 
 type Props = {
@@ -88,12 +88,16 @@ export function AlertSettings(props: Props) {
                 ) : (
                   <>
                     <Switch on={prefs[t].email} onClick={() => toggle(t, "email")} label={`Email: ${ALERT_TYPES[t].label}`} />
-                    <Switch
-                      on={prefs[t].whatsapp && whatsappOn}
-                      disabled={!whatsappOn}
-                      onClick={() => toggle(t, "whatsapp")}
-                      label={`WhatsApp: ${ALERT_TYPES[t].label}`}
-                    />
+                    {hasWhatsApp(t) ? (
+                      <Switch
+                        on={prefs[t].whatsapp && whatsappOn}
+                        disabled={!whatsappOn}
+                        onClick={() => toggle(t, "whatsapp")}
+                        label={`WhatsApp: ${ALERT_TYPES[t].label}`}
+                      />
+                    ) : (
+                      <Dash />
+                    )}
                   </>
                 )}
                 {props.pushReady && <Switch on={prefs[t].push} onClick={() => toggle(t, "push")} label={`Push: ${ALERT_TYPES[t].label}`} />}
