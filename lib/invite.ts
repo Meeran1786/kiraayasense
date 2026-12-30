@@ -8,9 +8,13 @@ import { SITE_URL } from "@/lib/site";
  * it never carries an offer or reward (IS 19000:2022 on solicited reviews).
  */
 
+/** /r/<id> counts the visit for the owner's dashboard, then opens the review form. */
 export function inviteUrl(propertyId: string): string {
-  return `${SITE_URL}/property/${propertyId}?startReview=1`;
+  return `${SITE_URL}/r/${propertyId}`;
 }
+
+/** The same link as printed in QR codes, so scans are counted apart from taps. */
+export const qrUrl = (propertyId: string) => `${inviteUrl(propertyId)}?s=qr`;
 
 export function inviteMessage(name: string, url: string): string {
   return `Hi! Thanks for choosing ${name}. Could you take two minutes to share an honest review on KiraayaSense? Good or bad, it helps us improve and helps others decide. ${url}`;

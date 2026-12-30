@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getPropertyById } from "@/lib/db/properties";
-import { managesProperty } from "@/lib/owner";
-import { inviteUrl, qrSvg } from "@/lib/invite";
+import { canUseGrowthKit } from "@/lib/owner";
+import { inviteUrl, qrSvg, qrUrl } from "@/lib/invite";
 import { PrintButton } from "@/components/owner/PrintButton";
 
 export const metadata = { title: "Review poster — KiraayaSense", robots: { index: false } };
@@ -11,11 +11,11 @@ export const metadata = { title: "Review poster — KiraayaSense", robots: { ind
 /** A4 poster for the front desk or notice board: scan to review. */
 export default async function PosterPage({ params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id || !/^[0-9a-f-]{36}$/i.test(params.id) || !(await managesProperty(session.user.id, params.id))) notFound();
+  if (!session?.user?.id || !/^[0-9a-f-]{36}$/i.test(params.id) || !(await canUseGrowthKit(session.user.id, params.id))) notFound();
   const property = await getPropertyById(params.id);
   if (!property) notFound();
   const url = inviteUrl(property.id);
-  const svg = await qrSvg(url);
+  const svg = await qrSvg(qrUrl(property.id));
   const housing = property.isHousing;
 
   return (

@@ -10,6 +10,7 @@ import {
   PAYOUT_RUPEES,
   POINTS,
   POINTS_PER_PAYOUT,
+  REFERRAL_GOAL,
   formatRupees,
   payoutProgress,
   rewardsSummary,
@@ -19,10 +20,8 @@ import { PayoutProgress } from "@/components/rewards/PayoutProgress";
 import { SignInPrompt } from "@/components/auth/SignInPrompt";
 import { Footer } from "@/components/layout/Footer";
 import { brand } from "@/lib/brand";
-import { prisma } from "@/lib/prisma";
-import { SITE_URL } from "@/lib/site";
-import { inviteUrl } from "@/lib/referral";
-import { InviteCard } from "@/components/rewards/InviteCard";
+import { referralProgress } from "@/lib/referralProgress";
+import { ReferralPanel } from "@/components/rewards/ReferralPanel";
 
 export const metadata = { title: "My Rewards — KiraayaSense", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -37,6 +36,9 @@ const KIND_LABELS = {
   REFERRAL: "A friend joined with your link",
   DAILY_OPEN: "Opened the app",
   PIONEER: "Pioneer bonus: first review of a business",
+  REFERRAL_REVIEW: "A friend's first verified review",
+  REFERRED_REVIEW: "Bonus for joining with a friend's link",
+  REFERRAL_MILESTONE: "Friends milestone bonus",
 } as const;
 const fmtMonth = (d: Date) => d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -54,11 +56,7 @@ export default async function RewardsPage() {
     );
   }
 
-  const [summary, me] = await Promise.all([
-    rewardsSummary(session.user.id),
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { referralCode: true } }),
-  ]);
-  const invite = me?.referralCode ? inviteUrl(SITE_URL, me.referralCode) : null;
+  const [summary, invite] = await Promise.all([rewardsSummary(session.user.id), referralProgress(session.user.id)]);
   const { payoutsReady } = payoutProgress(summary.available, summary.pending);
   const now = new Date();
   // Helpful votes on one review on one day show as a single "×N" row, and
@@ -137,7 +135,11 @@ export default async function RewardsPage() {
           />
         </section>
 
-        {invite && <InviteCard url={invite} points={POINTS.REFERRAL} value={formatRupees(POINTS.REFERRAL)} joined={summary.referrals} welcome={POINTS.SIGNUP} />}
+        {invite && (
+          <section className="rounded-xl border p-5" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
+            <ReferralPanel initial={invite} />
+          </section>
+        )}
 
         <section className="rounded-xl border p-4" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
           <h2 className="text-sm font-semibold text-[var(--ks-text)]">Earn more</h2>
@@ -161,7 +163,8 @@ export default async function RewardsPage() {
               Signed in, once a day. Turn on notifications for a 7 PM reminder if you haven&apos;t opened it yet.
             </Nudge>
             <Nudge icon={<Gift size={16} />} points={POINTS.REFERRAL} title="Invite a friend">
-              When they join with your link. They get {POINTS.SIGNUP} points for joining too.
+              When they join with your link. They get {POINTS.SIGNUP} points for joining too, and you both get {POINTS.REFERRAL_REVIEW} more once
+              their first verified review is approved.
             </Nudge>
           </ul>
           <Link
@@ -242,6 +245,10 @@ export default async function RewardsPage() {
             <li>
               {POINTS.REFERRAL} points for each friend who joins with your invite link, up to {MAX_REFERRALS_PER_DAY} a day. Only new accounts
               count, you can&apos;t invite yourself, and the points are removed if that account is later blocked for misuse.
+            </li>
+            <li>
+              When a friend you invited gets their first verified review approved, you both earn {POINTS.REFERRAL_REVIEW} points. At {REFERRAL_GOAL}{" "}
+              such friends you earn {POINTS.REFERRAL_MILESTONE} more, once. These points are removed if that review is taken down.
             </li>
           </ul>
         </section>

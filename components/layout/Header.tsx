@@ -41,7 +41,7 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
         className="sticky top-0 z-40 border-b print:hidden"
         style={{ background: brand.navy, borderColor: "var(--ks-border-soft)" }}
       >
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 min-[390px]:gap-3 sm:gap-6 sm:px-6">
           <Link href={business ? "/owner" : "/"} className="shrink-0 text-lg font-bold tracking-tight">
             <span style={{ color: brand.white }}>Kiraaya</span>
             <span
@@ -97,8 +97,10 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
             <span aria-hidden className="hidden h-6 border-s lg:block" style={{ borderColor: "var(--ks-border-strong)" }} />
             <ModeSwitch />
             {/* The only language picker in the header, on every screen size. */}
-            <LanguageSwitcher />
-            <ThemeToggle />
+            {/* Signed in, the bell and profile need the room on phones. */}
+            <LanguageSwitcher compact={!!user} />
+            {/* No room on the narrowest phones (320px). */}
+            <span className="hidden min-[350px]:block"><ThemeToggle /></span>
             {user ? (
               <div className="flex items-center gap-1.5 sm:gap-2">
                 {isAdmin && (
@@ -117,10 +119,10 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
                 <Bell />
                 <Link
                   href="/profile"
-                  className="flex items-center gap-1 text-xs text-[var(--ks-text-muted)] hover:text-[var(--ks-text)]"
+                  className="flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 text-xs text-[var(--ks-text-muted)] hover:text-[var(--ks-text)]"
                   aria-label={t("nav.profile")}
                 >
-                  <UserCircle2 size={16} />
+                  <UserCircle2 className="h-5 w-5 sm:h-4 sm:w-4" />
                   <span className="hidden sm:inline">{user.displayName}</span>
                 </Link>
                 <button
@@ -139,11 +141,12 @@ export function Header({ navCategories }: { navCategories: { slug: string; name:
               <button
                 type="button"
                 onClick={() => setSignInOpen(true)}
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold text-slate-950 sm:px-4"
+                aria-label={t("nav.signIn")}
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold min-[390px]:px-3 text-slate-950 sm:px-4"
                 style={{ background: brandGradient }}
               >
                 <UserCircle2 size={14} />
-                <span className="hidden min-[400px]:inline">{t("nav.signIn")}</span>
+                <span className="hidden min-[480px]:inline">{t("nav.signIn")}</span>
               </button>
             )}
           </div>

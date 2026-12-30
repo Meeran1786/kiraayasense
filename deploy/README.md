@@ -211,6 +211,20 @@ partner apps post to a page. Reddit and Quora don't allow automated promotion.
 - Restore: `pg_restore --clean --no-owner -d "postgresql://…/kiraayasense" db-<stamp>.dump`
   and `tar -xzf files-<stamp>.tar.gz -C /home/kiraaya/app`.
 
+## Cleaning up listing data
+
+Hides listings with no real name (`#Na`, `N/A`, blank), renames old city and
+state spellings, and moves a locality out of the city field when the pincode
+confirms it. Nothing is deleted.
+
+```bash
+sudo -u kiraaya -H bash -lc 'cd ~/app && npm run clean:listings'              # preview
+sudo -u kiraaya -H bash -lc 'cd ~/app && npm run clean:listings -- --apply'   # do it
+```
+
+`--apply` first saves an undo file in the app folder and prints the command
+that puts everything back.
+
 ## Useful commands on the droplet
 
 ```bash

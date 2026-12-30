@@ -32,6 +32,8 @@
   --ks-verified: oklch(74% 0.16 162); /* emerald: the Verified via Bill / UPI shield */
   --ks-danger: oklch(62% 0.21 25);
   --ks-warn: oklch(80% 0.15 85);
+  /* Behind the home and For businesses headlines. */
+  --ks-hero: radial-gradient(120% 100% at 50% -20%, oklch(30% 0.06 25 / 0.35), transparent), var(--ks-bg);
 }
 
 :root[data-theme="light"] {
@@ -54,6 +56,7 @@
   --ks-verified: oklch(52% 0.13 162);
   --ks-danger: oklch(52% 0.2 25);
   --ks-warn: oklch(62% 0.15 85);
+  --ks-hero: linear-gradient(180deg, #fff9fb, #ffffff);
 }
 
 html,

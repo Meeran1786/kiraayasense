@@ -7,11 +7,11 @@ import { CompareToggle } from "@/components/compare/CompareToggle";
 import type { DbProperty } from "@/lib/db/properties";
 import { getT } from "@/lib/i18n/server";
 
-export function PropertyCard({ property, startReview = false }: { property: DbProperty; startReview?: boolean }) {
+export function PropertyCard({ property, intent }: { property: DbProperty; intent?: "review" | "claim" }) {
   const t = getT();
   return (
     <Link
-      href={`/property/${property.id}${startReview ? "?startReview=1" : ""}`}
+      href={`/property/${property.id}${intent === "claim" ? "/claim" : intent === "review" ? "?startReview=1" : ""}`}
       className="group flex flex-col rounded-xl border transition-colors hover:border-[var(--ks-border-strong)]"
       style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}
     >

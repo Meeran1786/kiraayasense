@@ -7,6 +7,7 @@ import { recipientSelect, deliverNow, plan } from "./index";
 import { sendEmail } from "./email";
 import { sendTemplate } from "./whatsapp";
 import { sendPush } from "./push";
+import { followKey } from "@/lib/follows";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,11 +15,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The 9 AM IST run (deploy/daily-alerts.sh → POST /api/cron/daily-alerts):
  *  1. the admin summary,
  *  2. one "people found your reviews helpful" message per reviewer,
- *  3. "points credited" for points whose 30-day hold ended in the last day.
+ *  3. "points credited" for points whose 30-day hold ended in the last day,
+ *  4. new verified reviews in the cities and localities people follow.
  */
 export async function runDailyAlerts(now = new Date()) {
   const since = new Date(now.getTime() - DAY_MS);
-  const result = { adminSummaries: 0, helpfulDigests: 0, pointsAlerts: 0 };
+  const result = { adminSummaries: 0, helpfulDigests: 0, pointsAlerts: 0, followDigests: 0 };
 
   // 1. Admin summary
   const [pendingReviews, openReports, pendingClaims, pendingReplies, newReviews, newBusinesses, newUsers] = await Promise.all([
@@ -117,5 +119,55 @@ export async function runDailyAlerts(now = new Date()) {
     result.pointsAlerts++;
   }
 
+  result.followDigests = await runFollowDigest(since, now);
   return result;
+}
+
+/**
+ * One message a day per person: how many reviews became verified in the
+ * cities and localities they follow. Businesses they follow directly already
+ * alerted them at once, so those are left out, and so are their own reviews.
+ */
+export async function runFollowDigest(since: Date, now = new Date()): Promise<number> {
+  // The VERIFIED_REVIEW points mark the moment a review became verified,
+  // whether on approval or when proof was added later.
+  const events = await prisma.pointEvent.findMany({
+    where: { kind: "VERIFIED_REVIEW", createdAt: { gt: since, lte: now }, review: { is: { status: "APPROVED" } } },
+    select: { review: { select: { userId: true, property: { select: { id: true, localityId: true, district: true, state: true } } } } },
+  });
+  const byKey = new Map<string, { userId: string; propertyId: string }[]>();
+  for (const { review } of events) {
+    if (!review) continue;
+    const p = review.property;
+    for (const key of [followKey.locality(p.localityId), followKey.city(p.district, p.state)])
+      byKey.set(key, [...(byKey.get(key) ?? []), { userId: review.userId, propertyId: p.id }]);
+  }
+  if (byKey.size === 0) return 0;
+
+  const follows = await prisma.follow.findMany({
+    where: { key: { in: Array.from(byKey.keys()) }, user: { status: "ACTIVE" } },
+    orderBy: { createdAt: "asc" },
+    select: { userId: true, key: true, label: true, path: true },
+  });
+  const byUser = new Map<string, typeof follows>();
+  for (const f of follows) byUser.set(f.userId, [...(byUser.get(f.userId) ?? []), f]);
+
+  let sent = 0;
+  for (const [userId, areas] of Array.from(byUser.entries())) {
+    const direct = new Set(
+      (await prisma.follow.findMany({ where: { userId, kind: "BUSINESS" }, select: { propertyId: true } })).map((f) => f.propertyId)
+    );
+    const lines = areas
+      .map((a) => ({ ...a, n: byKey.get(a.key)!.filter((r) => r.userId !== userId && !direct.has(r.propertyId)).length }))
+      .filter((a) => a.n > 0);
+    if (lines.length === 0) continue;
+    await deliverNow([userId], {
+      type: "FOLLOW_UPDATE",
+      title: lines.length === 1 ? `New verified reviews in ${lines[0].label}` : "New verified reviews in places you follow",
+      body: `Since yesterday: ${lines.map((l) => `${l.label} (${l.n})`).join(", ")}.`,
+      link: lines.length === 1 ? lines[0].path : "/profile#following",
+    });
+    sent++;
+  }
+  return sent;
 }

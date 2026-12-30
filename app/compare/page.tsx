@@ -8,6 +8,10 @@ import { VerifiedBadge } from "@/components/property/VerifiedBadge";
 import { Footer } from "@/components/layout/Footer";
 import { MAX_COMPARE } from "@/lib/compare-limits";
 import { brand, brandGradient } from "@/lib/brand";
+import { SaveComparison } from "@/components/compare/SaveComparison";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { getT } from "@/lib/i18n/server";
 
 // A personal, ad-hoc view: never worth indexing.
@@ -42,6 +46,12 @@ export default async function ComparePage({ searchParams }: { searchParams: { id
       </main>
     );
   }
+
+  const session = await getServerSession(authOptions);
+  const key = found.map((p) => p.id).sort().join(",");
+  const saved = session?.user?.id
+    ? !!(await prisma.savedComparison.findUnique({ where: { userId_key: { userId: session.user.id, key } }, select: { id: true } }))
+    : false;
 
   // One row per rating question any of them has, most-answered first.
   const metricRows = new Map<string, { label: string; total: number }>();
@@ -94,6 +104,8 @@ export default async function ComparePage({ searchParams }: { searchParams: { id
           <GitCompareArrows size={20} style={{ color: "var(--ks-coral)" }} /> {t("compare.title")}
         </h1>
         <p className="mt-1 text-sm text-[var(--ks-text-muted)]">{t("compare.subtitle")}</p>
+        {/* Rent is the only price we hold, so only housing promises price alerts. */}
+        <SaveComparison ids={found.map((p) => p.id)} saved={saved} priceAlerts={found.some((p) => p.isHousing)} />
 
         <div className="mt-6 overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--ks-border)", background: "var(--ks-bg-elevated)" }}>
           <div role="table" aria-label={t("compare.title")} className="min-w-max">

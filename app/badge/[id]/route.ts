@@ -1,4 +1,5 @@
 import { getPropertyById } from "@/lib/db/properties";
+import { countOwnerStat, isBot, isOwnSite } from "@/lib/ownerStats";
 import { EMBED_HEADERS, esc, ratingColour, textWidth } from "@/lib/embed";
 
 /**
@@ -6,10 +7,12 @@ import { EMBED_HEADERS, esc, ratingColour, textWidth } from "@/lib/embed";
  * It always shows the real rating and review count; there is no way to
  * hide or style away a low score.
  */
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   const id = params.id.replace(/\.svg$/, "");
   const p = await getPropertyById(id);
   if (!p) return new Response("Not found", { status: 404 });
+
+  if (!isBot(req) && !isOwnSite(req)) void countOwnerStat(p.id, "BADGE_VIEW");
 
   const left = "KiraayaSense";
   const right =
