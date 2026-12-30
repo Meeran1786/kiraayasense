@@ -36,6 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     );
   }
 
+  const before = await prisma.property.findUnique({ where: { id: params.id }, select: { approxRentMin: true, approxRentMax: true } });
   if (parsed.data.categoryId) {
     // Businesses always sit in a sub-category: that's what picks the questions.
     const category = await prisma.category.findUnique({ where: { id: parsed.data.categoryId } });
@@ -48,7 +49,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const { doorNumber, street, ...rest } = parsed.data;
-  const before = await prisma.property.findUnique({ where: { id: params.id }, select: { approxRentMin: true, approxRentMax: true } });
   const property = await prisma.property.update({
     where: { id: params.id },
     data: {
