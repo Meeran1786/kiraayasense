@@ -543,7 +543,11 @@ model Property {
   @@index([status, categoryId])
   @@index([pincode])
   @@index([localityId])
-  @@index([status, state, district]) // search location filter counts
+  @@index([status, state, district, localityId]) // location filter and its counts
+  @@index([status, state, district, name]) // search inside a city
+  @@index([status, name]) // search results in name order
+  @@index([status, createdAt]) // "Newest" order
+  // Raw SQL indexes: name and pincode trigrams, location (0001, 0017).
   @@map("properties")
 }
 

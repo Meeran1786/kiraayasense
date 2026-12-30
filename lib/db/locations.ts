@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { staleCache } from "@/lib/staleCache";
 
 export interface LocationOption {
   value: string;
@@ -14,22 +15,30 @@ export interface LocationOptions {
 }
 
 /**
+ * Live listings per state and city. Counting every listing takes seconds on
+ * the server, so the numbers can be up to ten minutes old.
+ */
+export const placeCounts = staleCache(10 * 60 * 1000, async () => {
+  const rows = await prisma.property.groupBy({ by: ["state", "district"], where: { status: "APPROVED" }, _count: { _all: true } });
+  return rows.map((r) => ({ state: r.state, district: r.district, count: r._count._all }));
+});
+
+/**
  * Choices for the State → City → Locality filter, each with how many live
  * listings it has. Cities are the listing's district; localities are only
  * loaded once a city is picked.
  */
 export async function locationOptions(state?: string, city?: string): Promise<LocationOptions> {
-  const live = { status: "APPROVED" as const };
-
-  const [states, cities, localityCounts] = await Promise.all([
-    prisma.property.groupBy({ by: ["state"], where: live, _count: { _all: true }, orderBy: { state: "asc" } }),
-    state
-      ? prisma.property.groupBy({ by: ["district"], where: { ...live, state }, _count: { _all: true }, orderBy: { district: "asc" } })
-      : Promise.resolve([]),
+  const [places, localityCounts] = await Promise.all([
+    placeCounts(),
     state && city
-      ? prisma.property.groupBy({ by: ["localityId"], where: { ...live, state, district: city }, _count: { _all: true } })
+      ? prisma.property.groupBy({ by: ["localityId"], where: { status: "APPROVED", state, district: city }, _count: { _all: true } })
       : Promise.resolve([]),
   ]);
+  const byState = new Map<string, number>();
+  for (const p of places) byState.set(p.state, (byState.get(p.state) ?? 0) + p.count);
+  const option = (name: string, count: number): LocationOption => ({ value: name, label: name, count });
+  const byName = (a: LocationOption, b: LocationOption) => a.label.localeCompare(b.label);
 
   const names = localityCounts.length
     ? new Map(
@@ -43,8 +52,8 @@ export async function locationOptions(state?: string, city?: string): Promise<Lo
     : new Map<string, string>();
 
   return {
-    states: states.filter((s) => s.state).map((s) => ({ value: s.state, label: s.state, count: s._count._all })),
-    cities: cities.filter((c) => c.district).map((c) => ({ value: c.district, label: c.district, count: c._count._all })),
+    states: Array.from(byState, ([name, count]) => option(name, count)).filter((s) => s.value).sort(byName),
+    cities: state ? places.filter((p) => p.state === state && p.district).map((p) => option(p.district, p.count)).sort(byName) : [],
     localities: localityCounts
       .filter((l) => names.has(l.localityId))
       .map((l) => ({ value: l.localityId, label: names.get(l.localityId)!, count: l._count._all }))

@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { categoryIdsForSlug } from "@/lib/db/categories";
-import { nearbyPropertyIds } from "@/lib/db/locations";
+import { nearbyPropertyIds, placeCounts } from "@/lib/db/locations";
+import { staleCache } from "@/lib/staleCache";
 import type { RelationshipKey } from "@/lib/relationships";
 import type { Prisma } from "@prisma/client";
 import { reviewWeight, weightedAverage } from "@/lib/reviewWeights";
@@ -419,20 +420,36 @@ export interface SearchFilters {
 export type SearchSort = "rating_desc" | "review_count_desc" | "newest" | "nearest";
 export const SEARCH_SORTS: SearchSort[] = ["rating_desc", "review_count_desc", "newest", "nearest"];
 
+/**
+ * Listings whose name, city, state, pincode, locality or category contains
+ * `q`. The words are looked up in the small tables first, so the listings
+ * themselves are matched on plain indexed columns instead of joining every
+ * one of them to its locality and category.
+ */
+async function textMatch(q: string): Promise<Prisma.PropertyWhereInput[]> {
+  const contains = { contains: q, mode: "insensitive" as const };
+  const [places, localities, categories] = await Promise.all([
+    placeCounts(),
+    prisma.locality.findMany({ where: { name: contains }, select: { id: true } }),
+    prisma.category.findMany({ where: { name: contains }, select: { id: true } }),
+  ]);
+  const has = (s: string) => s.toLowerCase().includes(q.toLowerCase());
+  const districts = Array.from(new Set(places.map((p) => p.district).filter(has)));
+  const states = Array.from(new Set(places.map((p) => p.state).filter(has)));
+  return [
+    { name: contains },
+    ...(/^\d+$/.test(q) ? [{ pincode: { contains: q } }] : []),
+    ...(districts.length ? [{ district: { in: districts } }] : []),
+    ...(states.length ? [{ state: { in: states } }] : []),
+    ...(localities.length ? [{ localityId: { in: localities.map((l) => l.id) } }] : []),
+    ...(categories.length ? [{ categoryId: { in: categories.map((c) => c.id) } }] : []),
+  ];
+}
+
 export async function searchProperties(filters: SearchFilters): Promise<DbProperty[]> {
   const where: Prisma.PropertyWhereInput = { status: "APPROVED", ...VALID_NAME_WHERE };
 
-  if (filters.q) {
-    const q = filters.q;
-    where.OR = [
-      { name: { contains: q, mode: "insensitive" } },
-      { district: { contains: q, mode: "insensitive" } },
-      { state: { contains: q, mode: "insensitive" } },
-      { pincode: { contains: q } },
-      { locality: { name: { contains: q, mode: "insensitive" } } },
-      { category: { name: { contains: q, mode: "insensitive" } } },
-    ];
-  }
+  if (filters.q) where.OR = await textMatch(filters.q);
   if (filters.category) {
     where.categoryId = { in: await categoryIdsForSlug(filters.category) };
   }
@@ -508,6 +525,10 @@ export interface PopularCity extends MajorCity {
  * spread over several districts (Mumbai + Mumbai Suburban) is added up.
  */
 export async function getPopularCities(limit = 12): Promise<PopularCity[]> {
+  return (await popularCities()).slice(0, limit);
+}
+
+const popularCities = staleCache(10 * 60 * 1000, async (): Promise<PopularCity[]> => {
   const groups = await prisma.property.groupBy({
     by: ["state", "district"],
     where: { status: "APPROVED", ...VALID_NAME_WHERE },
@@ -527,6 +548,5 @@ export async function getPopularCities(limit = 12): Promise<PopularCity[]> {
   }
   return Array.from(byCity.values())
     .sort((a, b) => b.propertyCount - a.propertyCount)
-    .slice(0, limit)
     .map(({ top: _top, ...c }) => c);
-}
+});
