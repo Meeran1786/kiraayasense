@@ -3,8 +3,8 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { awardApprovedReview } from "@/lib/rewards";
-import { onReviewDecided } from "@/lib/notify/events";
+import { awardApprovedReview, awardReferralReview } from "@/lib/rewards";
+import { onReferralReview, onReviewDecided } from "@/lib/notify/events";
 import { hubPathsForProperty } from "@/lib/hubs";
 import { pingIndexNow } from "@/lib/indexnow";
 
@@ -45,7 +45,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const input = parsed.data;
   const moderation = { moderatedById: session!.user.id, moderatedAt: new Date() };
 
-  await prisma.$transaction(async (tx) => {
+  const referral = await prisma.$transaction(async (tx) => {
+    let bonus: Awaited<ReturnType<typeof awardReferralReview>> = null;
     if (input.decision === "APPROVE") {
       const approved = new Set(input.approvedProofIds);
       await tx.review.update({ where: { id: review.id }, data: { status: "APPROVED", ...moderation } });
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       }
       // Verified reviews earn points; the star rating plays no part.
       await awardApprovedReview(tx, review.id);
+      bonus = await awardReferralReview(tx, review.id);
     } else {
       await tx.review.update({
         where: { id: review.id },
@@ -75,9 +77,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         metadata: input,
       },
     });
+    return bonus;
   });
 
   onReviewDecided(review.id, input.decision === "APPROVE");
+  if (referral) onReferralReview(referral);
   // The business page and the category, city and locality pages listing it now
   // show a new review (and may have just become indexable).
   if (input.decision === "APPROVE") {

@@ -2,6 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/site";
 import { notifyAdmins, notifyUsers } from "./index";
+import { followKey } from "@/lib/follows";
+import { POINTS, REFERRAL_GOAL, formatRupees, type ReferralReviewResult } from "@/lib/rewards";
 
 /**
  * The events that send alerts, one function each, called from the API routes
@@ -25,6 +27,7 @@ async function reviewContext(reviewId: string) {
       user: { select: { displayName: true } },
       overallStars: true,
       answers: { select: { starValue: true } },
+      proofs: { where: { status: "APPROVED" }, select: { id: true } },
       property: { select: { id: true, name: true, claimStatus: true, claimedByUserId: true, locality: { select: { name: true } } } },
     },
   });
@@ -152,6 +155,7 @@ export function onReviewDecided(reviewId: string, approved: boolean) {
           whatsapp: { name: "ks_owner_new_review", params: [s || "new", r.property.name, abs(`/owner/${r.property.id}`)] },
         });
       }
+      if (r.proofs.length > 0) await alertFollowers(r);
     } else {
       notifyUsers([r.userId], {
         type: "REVIEW_APPROVED",
@@ -242,5 +246,71 @@ export function onProofDecided(reviewId: string, verified: boolean) {
         : `The proof you added to your review of ${r.property.name} didn't match the business. Your review stays up as Unverified. You can add a different proof from your profile.`,
       link,
     });
+    if (verified) await alertFollowers(r);
+  });
+}
+
+/**
+ * A review became verified: tell everyone who follows this business. Never the
+ * reviewer, and not the owner, who has their own alert. People following the
+ * city or locality get a daily summary instead (lib/notify/daily.ts).
+ */
+async function alertFollowers(r: NonNullable<Awaited<ReturnType<typeof reviewContext>>>) {
+  const followers = await prisma.follow.findMany({ where: { key: followKey.business(r.property.id) }, select: { userId: true } });
+  const skip = new Set([r.userId, r.property.claimStatus === "VERIFIED" ? r.property.claimedByUserId : null]);
+  const s = stars(r);
+  notifyUsers(
+    followers.map((f) => f.userId).filter((id) => !skip.has(id)),
+    {
+      type: "FOLLOW_UPDATE",
+      title: `New verified review of ${r.property.name}`,
+      body: `Someone with a checked bill or payment proof reviewed ${r.property.name}${s ? ` (${s} out of 5)` : ""}. You get this because you follow it.`,
+      link: `/property/${r.property.id}`,
+    }
+  );
+}
+
+/** An admin changed the approximate rent on a listing: tell its followers. */
+export function onRentChanged(propertyId: string) {
+  later("rent-changed", async () => {
+    const p = await prisma.property.findFirst({
+      where: { id: propertyId, status: "APPROVED" },
+      select: { name: true, approxRentMin: true, approxRentMax: true, follows: { select: { userId: true } } },
+    });
+    if (!p?.approxRentMin || !p.approxRentMax) return;
+    const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+    notifyUsers(
+      p.follows.map((f) => f.userId),
+      {
+        type: "FOLLOW_UPDATE",
+        title: `Rent updated: ${p.name}`,
+        body: `The approximate rent for ${p.name} is now ${inr(p.approxRentMin)} to ${inr(p.approxRentMax)} a month. You get this because you follow it.`,
+        link: `/property/${propertyId}`,
+      }
+    );
+  });
+}
+
+/**
+ * An invited friend's first verified review was approved, so both earned a
+ * bonus. The inviter isn't told who or which business: the review may be
+ * anonymous.
+ */
+export function onReferralReview({ referrerId, friendId, milestone }: ReferralReviewResult) {
+  const total = POINTS.REFERRAL_REVIEW + (milestone ? POINTS.REFERRAL_MILESTONE : 0);
+  notifyUsers([referrerId], {
+    type: "POINTS_CREDITED",
+    title: milestone ? `${REFERRAL_GOAL} friends done: +${total} points` : `Your friend's first verified review: +${total} points`,
+    body:
+      `A friend you invited had their first verified review approved, so you earned ${POINTS.REFERRAL_REVIEW} points.` +
+      (milestone ? ` That makes ${REFERRAL_GOAL} friends, which unlocks ${POINTS.REFERRAL_MILESTONE} bonus points.` : "") +
+      ` Worth ${formatRupees(total)}, on the usual 30-day hold.`,
+    link: "/profile/rewards",
+  });
+  notifyUsers([friendId], {
+    type: "POINTS_CREDITED",
+    title: `Welcome bonus: +${POINTS.REFERRED_REVIEW} points`,
+    body: `You joined with a friend's link and your first verified review is approved, so you both earned ${POINTS.REFERRED_REVIEW} points. They are on the usual 30-day hold.`,
+    link: "/profile/rewards",
   });
 }

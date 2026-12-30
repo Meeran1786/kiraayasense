@@ -6,12 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { managedProperties } from "@/lib/owner";
 import { SignInPrompt } from "@/components/auth/SignInPrompt";
 import { Footer } from "@/components/layout/Footer";
+import { getT } from "@/lib/i18n/server";
 import { brand } from "@/lib/brand";
 
 export const metadata = { title: "Your businesses — KiraayaSense", robots: { index: false } };
 
 /** Free owner tools: every business the signed-in user manages, with what needs a reply. */
 export default async function OwnerHomePage() {
+  const t = getT();
   const session = await getServerSession(authOptions);
   const userId = session?.user?.id;
   const properties = userId ? await managedProperties(userId) : [];
@@ -79,6 +81,11 @@ export default async function OwnerHomePage() {
                             ? "Waiting for a moderator to check your proof. This usually takes a day or two."
                             : `Not approved${c.decisionNote ? `: ${c.decisionNote}` : ""}. You can claim again with clearer proof.`}
                         </p>
+                        {c.status === "PENDING" && (
+                          <Link href={`/property/${c.property.id}/claim`} className="mt-1 inline-block text-xs font-semibold text-[var(--ks-coral)] hover:underline">
+                            {t("claim.openKit")} →
+                          </Link>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -91,11 +98,12 @@ export default async function OwnerHomePage() {
                 <div>
                   <p className="font-semibold text-[var(--ks-text)]">Claim your business to unlock the owner tools.</p>
                   <p className="mt-1">
-                    Search for it below, open its page and press <em>Claim this listing</em>. Once a moderator confirms you
-                    run it, you can reply to reviews, invite customers and show your rating badge from here.
+                    Search for it below, tap it and send your claim. Your QR poster, review link and rating badge open right
+                    away; replies to reviews open once a moderator confirms you run it.
                   </p>
                 </div>
                 <form action="/search" method="get" className="flex flex-col gap-2 sm:flex-row">
+                  <input type="hidden" name="claim" value="1" />
                   <label className="flex flex-1 items-center gap-2 rounded-full border px-3 py-2" style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-input)" }}>
                     <Search size={15} />
                     <input

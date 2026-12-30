@@ -6,7 +6,8 @@
  * users.notificationPrefs; a missing entry means the default below. WhatsApp
  * is only ever used for someone who verified their phone and opted in; push
  * only on devices where they turned on notifications in the browser.
- * `pushOnly` types have no email or WhatsApp version.
+ * `pushOnly` types have no email or WhatsApp version; `noWhatsapp` types have
+ * no approved WhatsApp template yet.
  */
 export const ALERT_TYPES = {
   // Admins and moderators
@@ -36,6 +37,14 @@ export const ALERT_TYPES = {
     push: true,
     pushOnly: true,
   },
+  FOLLOW_UPDATE: {
+    audience: "user",
+    label: "New verified reviews and rent changes on places I follow",
+    email: true,
+    whatsapp: false,
+    push: true,
+    noWhatsapp: true,
+  },
   // Business owners
   OWNER_NEW_REVIEW: { audience: "owner", label: "New review on a business I manage", email: true, whatsapp: true, push: true },
   CLAIM_DECIDED: { audience: "owner", label: "My ownership claim is decided", email: true, whatsapp: true, push: true },
@@ -44,6 +53,8 @@ export const ALERT_TYPES = {
 export type AlertType = keyof typeof ALERT_TYPES;
 export type ChannelPrefs = { email: boolean; whatsapp: boolean; push: boolean };
 export const isPushOnly = (t: AlertType) => "pushOnly" in ALERT_TYPES[t];
+/** False for types that never go out on WhatsApp, so no switch is shown for them. */
+export const hasWhatsApp = (t: AlertType) => !isPushOnly(t) && !("noWhatsapp" in ALERT_TYPES[t]);
 export type AlertPrefs = Partial<Record<AlertType, Partial<ChannelPrefs>>>;
 
 /** Alerts that are batched into the 9 AM run instead of sent at once. */
@@ -59,7 +70,7 @@ export function channelPrefs(prefs: unknown, type: AlertType): ChannelPrefs {
   const only = isPushOnly(type);
   return {
     email: !only && (typeof saved.email === "boolean" ? saved.email : d.email),
-    whatsapp: !only && (typeof saved.whatsapp === "boolean" ? saved.whatsapp : d.whatsapp),
+    whatsapp: hasWhatsApp(type) && (typeof saved.whatsapp === "boolean" ? saved.whatsapp : d.whatsapp),
     push: typeof saved.push === "boolean" ? saved.push : d.push,
   };
 }

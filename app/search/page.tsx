@@ -7,10 +7,14 @@ import { locationOptions } from "@/lib/db/locations";
 import { hubForSearch } from "@/lib/hubs";
 import { getCategoryTree } from "@/lib/db/categories";
 import { PropertyCard } from "@/components/property/PropertyCard";
-import { PenLine, Search } from "lucide-react";
+import { PenLine, Search, Store } from "lucide-react";
 import { FilterSidebar } from "@/components/search/FilterSidebar";
 import { Footer } from "@/components/layout/Footer";
 import { brand, brandGradient } from "@/lib/brand";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { FollowCta } from "@/components/follow/FollowCta";
+import { isFollowing, resolveTarget, type FollowTarget } from "@/lib/follows";
 import { getT } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/translate";
 
@@ -30,6 +34,8 @@ interface SearchPageProps {
     reviewed?: string;
     /** "1" when the visitor came from "Write a Proof-Backed Review": tapping a result opens the review form. */
     review?: string;
+    /** "1" when an owner came from "Find my business": tapping a result opens the claim form. */
+    claim?: string;
   };
 }
 
@@ -56,7 +62,7 @@ async function describe(p: Params, localityName?: string) {
 
 /** Filters that a category, city or locality page has an address for. */
 const HUB_PARAMS = ["category", "state", "city", "locality"];
-const OTHER_PARAMS = ["q", "minRating", "sort", "lat", "lng", "km", "verified", "reviewed", "review"];
+const OTHER_PARAMS = ["q", "minRating", "sort", "lat", "lng", "km", "verified", "reviewed", "review", "claim"];
 
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const { category, place } = await describe(searchParams);
@@ -107,9 +113,21 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const localityName = locations.localities.find((l) => l.value === searchParams.locality)?.label;
   const { category, place } = await describe(searchParams, localityName);
   const t = getT();
-  const reviewMode = searchParams.review === "1";
+  const claimMode = searchParams.claim === "1";
+  const reviewMode = searchParams.review === "1" && !claimMode;
   const area = [localityName, searchParams.city, searchParams.city ? undefined : searchParams.state].filter(Boolean).join(", ");
   const shownPlace = near ? t("search.nearYou", { km: near.km }) : area ? t("search.inPlace", { place: area }) : "";
+  // City and locality pages can be followed; free-text and near-me searches can't.
+  const followTarget: FollowTarget | null =
+    searchParams.q || near || reviewMode || claimMode
+      ? null
+      : searchParams.locality && /^[0-9a-f-]{36}$/i.test(searchParams.locality)
+        ? { kind: "LOCALITY", localityId: searchParams.locality }
+        : searchParams.city
+          ? { kind: "CITY", district: searchParams.city, ...(searchParams.state ? { state: searchParams.state } : {}) }
+          : null;
+  const followable = followTarget && (await resolveTarget(followTarget));
+  const following = followable ? await isFollowing((await getServerSession(authOptions))?.user?.id, followable.key) : false;
   const heading = searchParams.q
     ? `${t("search.resultsFor", { q: searchParams.q })}${shownPlace ? ` ${shownPlace}` : ""}`
     : `${category ? categoryName(t, category.slug, category.name) : t("search.all")}${shownPlace ? ` ${shownPlace}` : ""}`;
@@ -124,24 +142,30 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {results.length >= SEARCH_LIMIT ? t("search.topShown", { n: SEARCH_LIMIT }) : t.n("search.found", results.length)}
         </p>
 
-        {reviewMode && (
+        {followTarget && followable && (
+          <div className="mt-5" key={followable.key}>
+            <FollowCta target={followTarget} name={followable.label} following={following} />
+          </div>
+        )}
+
+        {(reviewMode || claimMode) && (
           <div
             className="mt-5 rounded-xl border p-4"
             style={{ borderColor: "color-mix(in oklch, var(--ks-coral) 45%, transparent)", background: "color-mix(in oklch, var(--ks-coral) 8%, var(--ks-bg-elevated))" }}
           >
             <p className="flex items-center gap-2 text-sm font-semibold text-[var(--ks-text)]">
-              <PenLine size={16} style={{ color: "var(--ks-coral)" }} />
-              {t("search.pickToReview")}
+              {claimMode ? <Store size={16} style={{ color: "var(--ks-coral)" }} /> : <PenLine size={16} style={{ color: "var(--ks-coral)" }} />}
+              {t(claimMode ? "claim.pick" : "search.pickToReview")}
             </p>
-            <p className="mt-1 text-xs text-[var(--ks-text-muted)]">{t("search.pickToReviewHint")}</p>
+            <p className="mt-1 text-xs text-[var(--ks-text-muted)]">{t(claimMode ? "claim.pickHint" : "search.pickToReviewHint")}</p>
             <form action="/search" className="mt-3 flex max-w-xl items-center gap-2">
-              <input type="hidden" name="review" value="1" />
+              <input type="hidden" name={claimMode ? "claim" : "review"} value="1" />
               <div className="flex flex-1 items-center gap-2 rounded-lg border px-3 py-2" style={{ borderColor: "var(--ks-border-strong)", background: "var(--ks-bg-input)" }}>
                 <Search size={15} className="shrink-0 text-[var(--ks-text-muted)]" />
                 <input
                   name="q"
                   defaultValue={searchParams.q ?? ""}
-                  placeholder={t("home.searchPlaceholder")}
+                  placeholder={t(claimMode ? "biz.searchPlaceholder" : "home.searchPlaceholder")}
                   className="w-full bg-transparent text-sm text-[var(--ks-text)] placeholder:text-[var(--ks-text-faint)] focus:outline-none"
                 />
               </div>
@@ -176,7 +200,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {results.map((p) => (
-                  <PropertyCard key={p.id} property={p} startReview={reviewMode} />
+                  <PropertyCard key={p.id} property={p} intent={claimMode ? "claim" : reviewMode ? "review" : undefined} />
                 ))}
               </div>
             )}

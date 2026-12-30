@@ -3,8 +3,8 @@ import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { awardApprovedReview } from "@/lib/rewards";
-import { onProofDecided } from "@/lib/notify/events";
+import { awardApprovedReview, awardReferralReview } from "@/lib/rewards";
+import { onProofDecided, onReferralReview } from "@/lib/notify/events";
 
 const schema = z.object({ approvedProofIds: z.array(z.string().uuid()).default([]) });
 
@@ -27,11 +27,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const approved = new Set(parsed.data.approvedProofIds);
   const anyApproved = review.proofs.some((p) => approved.has(p.id));
-  await prisma.$transaction(async (tx) => {
+  const referral = await prisma.$transaction(async (tx) => {
     for (const proof of review.proofs) {
       await tx.verificationProof.update({ where: { id: proof.id }, data: { status: approved.has(proof.id) ? "APPROVED" : "REJECTED" } });
     }
     if (anyApproved) await awardApprovedReview(tx, review.id);
+    const bonus = anyApproved ? await awardReferralReview(tx, review.id) : null;
     await tx.auditLog.create({
       data: {
         actorUserId: session!.user.id,
@@ -41,7 +42,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         metadata: parsed.data,
       },
     });
+    return bonus;
   });
   onProofDecided(review.id, anyApproved);
+  if (referral) onReferralReview(referral);
   return NextResponse.json({ ok: true });
 }

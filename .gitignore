@@ -19,3 +19,6 @@ npm-debug.log*
 .DS_Store
 
 tsconfig.tsbuildinfo
+
+# undo files written by npm run clean:listings
+clean-listings-*.json
